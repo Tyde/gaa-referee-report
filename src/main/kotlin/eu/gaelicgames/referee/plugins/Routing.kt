@@ -42,6 +42,7 @@ fun Application.configureRouting() {
     routing {
         sites()
         publicApiRouting()
+        passkeyAuthRouting()
 
 
 
@@ -79,6 +80,10 @@ fun Application.configureRouting() {
         }
 
 
+        authenticate("auth-session") {
+            passkeyManagementRouting()
+        }
+
         authenticate("auth-session", "auth-jwt", "auth-api-token") {
             refereeApiRouting()
         }
@@ -89,6 +94,7 @@ fun Application.configureRouting() {
 
         authenticate("admin-session") {
             adminTokenManagementRouting()
+            adminPasskeyManagementRouting()
         }
 
         authenticate("ccc-session") {

@@ -5,6 +5,7 @@ import {getAllUsers, resetRefereePasswordOnServer, updateUserOnServer} from "@/u
 import {computed, onMounted, ref} from "vue";
 import type {DataTableRowEditSaveEvent} from "primevue/datatable";
 import NewUserDialog from "@/components/admin/user/NewUserDialog.vue";
+import UserPasskeysDialog from "@/components/admin/user/UserPasskeysDialog.vue";
 import type {RefereeWithRoleDEO} from "@/types/referee_types";
 import {RefereeRole, SetRefereeRoleDEO} from "@/types/referee_types";
 import {updateUserRole} from "@/utils/api/referee_api";
@@ -33,6 +34,13 @@ const props = defineProps<{
 
 const editingUsers = ref<RefereeWithRoleDEO[]>([]);
 const showNewUserDialog = ref(false);
+const passkeyDialogVisible = ref(false);
+const passkeyDialogUser = ref<RefereeWithRoleDEO | null>(null);
+
+function openPasskeysDialog(user: RefereeWithRoleDEO) {
+  passkeyDialogUser.value = user;
+  passkeyDialogVisible.value = true;
+}
 onMounted(() => {
   updateUserList()
 })
@@ -186,6 +194,12 @@ function newSuccessMessage(message: string) {
               class="mr-2 p-button-rounded p-button-help text-sm"
               @click="() => makeCCC(data)"></Button>
           <Button
+              v-if="data.role !== RefereeRole.Enum.WAITING_FOR_ACTIVATION && data.role !== RefereeRole.Enum.CCC_WAITING_FOR_ACTIVATION"
+              icon="pi pi-key"
+              label="Passkeys"
+              class="mr-2 p-button-rounded p-button-secondary text-sm"
+              @click="() => openPasskeysDialog(data)"></Button>
+          <Button
               v-if="data.role !== RefereeRole.Enum.WAITING_FOR_ACTIVATION"
               label="Reset Password"
               class="mr-2 p-button-rounded p-button-secondary text-sm"
@@ -206,6 +220,11 @@ function newSuccessMessage(message: string) {
         v-model:visible="showNewUserDialog"
         @newRefereeAdded="() => updateUserList()"
         :referee-mode="refereeMode"
+    />
+
+    <UserPasskeysDialog
+        v-model:visible="passkeyDialogVisible"
+        :user="passkeyDialogUser"
     />
   </div>
 </template>

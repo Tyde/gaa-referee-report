@@ -30,7 +30,7 @@ export type GameLengthOption = z.infer<typeof GameLengthOption>
 
 
 export const ApiErrorOptions = z.enum([
-    "insertionFailed", "notFound", "deleteFailed", "notAuthorized"
+    "insertionFailed", "notFound", "deleteFailed", "notAuthorized", "illegalArgument"
 ])
 export type ApiErrorOptions = z.infer<typeof ApiErrorOptions>;
 

@@ -82,6 +82,8 @@ object DatabaseHandler {
         Users,
         Sessions,
         ApiTokens,
+        PasskeyCredentials,
+        PasskeyChallenges,
         Teams,
         Amalgamations,
         Regions,
@@ -201,6 +203,9 @@ object DatabaseHandler {
                     it[Rules.lineageRootId] = ruleId.value
                 }
             }
+
+            //Migration 12 - Passkey (WebAuthn) support
+            SchemaUtils.createMissingTablesAndColumns(Users, PasskeyCredentials, PasskeyChallenges)
         }
 
         //Migration 10 backfill: every team already merged away becomes a

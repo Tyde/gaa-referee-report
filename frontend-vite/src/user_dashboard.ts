@@ -30,6 +30,9 @@ import Column from "primevue/column";
 import Row from "primevue/row";
 import ConfirmDialog from "primevue/confirmdialog";
 import ConfirmationService from "primevue/confirmationservice";
+import Toast from "primevue/toast";
+import ToastService from "primevue/toastservice";
+import Tag from "primevue/tag";
 import Paginator from "primevue/paginator";
 import Divider from 'primevue/divider';
 import MultiSelect from "primevue/multiselect";
@@ -69,6 +72,9 @@ app.use(router)
 app.use(Vue3Mq);
 app.use(i18n)
 app.use(ConfirmationService)
+app.use(ToastService)
+app.component('Toast', Toast)
+app.component('Tag', Tag)
 app.component('Card',Card)
 app.component('Button',Button)
 app.component('Listbox',Listbox)

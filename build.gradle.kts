@@ -76,6 +76,7 @@ dependencies {
 
     implementation("at.favre.lib:bcrypt:0.9.0")
     implementation("org.apache.commons","commons-csv","1.9.0")
+    implementation("com.yubico:webauthn-server-core:2.10.1")
 
     testImplementation(kotlin("test"))
     testImplementation("io.ktor:ktor-server-tests-jvm:$ktor_version")

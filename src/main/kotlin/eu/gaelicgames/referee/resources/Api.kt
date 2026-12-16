@@ -446,4 +446,56 @@ class Api() {
     @Resource("stats")
     class Stats(val parent: Api = Api())
 
+    @Serializable
+    @Resource("passkey")
+    class Passkey(val parent: Api) {
+        @Serializable
+        @Resource("register")
+        class Register(val parent: Passkey) {
+            @Serializable
+            @Resource("start")
+            class Start(val parent: Register)
+
+            @Serializable
+            @Resource("finish")
+            class Finish(val parent: Register)
+        }
+
+        @Serializable
+        @Resource("login")
+        class Login(val parent: Passkey) {
+            @Serializable
+            @Resource("start")
+            class Start(val parent: Login)
+
+            @Serializable
+            @Resource("finish")
+            class Finish(val parent: Login)
+        }
+
+        @Serializable
+        @Resource("my")
+        class My(val parent: Passkey)
+
+        @Serializable
+        @Resource("rename")
+        class Rename(val parent: Passkey)
+
+        @Serializable
+        @Resource("delete")
+        class Delete(val parent: Passkey)
+
+        @Serializable
+        @Resource("user/{userId}")
+        class ForUser(val parent: Passkey, val userId: Long)
+
+        @Serializable
+        @Resource("admin")
+        class Admin(val parent: Passkey) {
+            @Serializable
+            @Resource("delete")
+            class Delete(val parent: Admin)
+        }
+    }
+
 }

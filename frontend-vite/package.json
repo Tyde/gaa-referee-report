@@ -15,6 +15,7 @@
   "dependencies": {
     "@heroicons/vue": "^2.1.1",
     "@primeuix/themes": "^1.0.0",
+    "@simplewebauthn/browser": "^14.2.0",
     "@vueuse/core": "^10.9.0",
     "caniuse-lite": "^1.0.30001715",
     "debounce": "^1.2.1",

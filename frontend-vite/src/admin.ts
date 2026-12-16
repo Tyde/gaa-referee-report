@@ -48,6 +48,7 @@ import {createI18n} from "vue-i18n";
 import {messages} from "@/i18n/edit_report/edit_report_i18n";
 import IconField from "primevue/iconfield";
 import InputIcon from "primevue/inputicon";
+import Tag from "primevue/tag";
 import {RefReportColorPreset} from "@/utils/colors";
 import {DatePicker} from "primevue"; //optional for row
 
@@ -112,6 +113,7 @@ app.component('Toast', Toast)
 app.component('SplitButton',SplitButton)
 app.component('MultiSelect', MultiSelect)
 app.component('FloatLabel', FloatLabel)
+app.component('Tag', Tag)
 app.use(ToastService);
 
 app.component(VueFeather.name!,VueFeather)
