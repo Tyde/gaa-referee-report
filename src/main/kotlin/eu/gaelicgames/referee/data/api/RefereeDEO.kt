@@ -15,6 +15,7 @@ fun RefereeDEO.Companion.fromReferee(referee: User): RefereeDEO {
         firstName = referee.firstName,
         lastName = referee.lastName,
         mail = referee.mail,
+        club = referee.club,
     )
 }
 
@@ -23,7 +24,8 @@ fun RefereeDEO.Companion.wrapRow(row: ResultRow): RefereeDEO {
     val firstName = row[Users.firstName]
     val lastName = row[Users.lastName]
     val mail = row[Users.mail]
-    return RefereeDEO(id, firstName, lastName, mail)
+    val club = row[Users.club]
+    return RefereeDEO(id, firstName, lastName, mail, club)
 }
 suspend fun RefereeWithRoleDEO.updateInDatabase():Result<User> {
     val thisReferee = this
@@ -33,6 +35,7 @@ suspend fun RefereeWithRoleDEO.updateInDatabase():Result<User> {
             referee.firstName = thisReferee.firstName
             referee.lastName = thisReferee.lastName
             referee.mail = thisReferee.mail
+            referee.club = thisReferee.club
             Result.success(referee)
         } else {
             Result.failure(IllegalArgumentException("Trying to update a referee with invalid id ${thisReferee.id}"))
@@ -66,6 +69,7 @@ suspend fun NewRefereeDEO.createInDatabase(): Result<User> {
             mail = thisReferee.mail
             password = "".toByteArray()
             role = extractedRole
+            club = thisReferee.club
         }
 
         val activationLink = generateActivationLink(referee)
@@ -171,7 +175,8 @@ fun RefereeWithRoleDEO.Companion.fromUser(user: User): RefereeWithRoleDEO {
         firstName = user.firstName,
         lastName = user.lastName,
         mail = user.mail,
-        role = user.role
+        role = user.role,
+        club = user.club
     )
 }
 
@@ -188,6 +193,9 @@ suspend fun UpdateRefereeDAO.updateInDatabase(): Result<User> {
             }
             if (thisReferee.mail != null) {
                 referee.mail = thisReferee.mail
+            }
+            if (thisReferee.club != null) {
+                referee.club = thisReferee.club
             }
             Result.success(referee)
         } else {

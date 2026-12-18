@@ -23,6 +23,8 @@ object Users : LongIdTable() {
     val password = binary("password", 60)
     val mail = varchar("mail", 100)
     val role = enumeration("role", UserRole::class)
+    val webAuthnUserHandle = varchar("webauthn_user_handle", 64).nullable().uniqueIndex()
+    val club = varchar("club", 200).default("")
 }
 
 class User(id: EntityID<Long>) : LongEntity(id) {
@@ -32,7 +34,8 @@ class User(id: EntityID<Long>) : LongEntity(id) {
             lastName: String,
             mail: String,
             password: String,
-            role: UserRole
+            role: UserRole,
+            club: String = ""
         ):User {
             return User.new {
                 this.firstName = firstName
@@ -40,6 +43,7 @@ class User(id: EntityID<Long>) : LongEntity(id) {
                 this.mail = mail
                 this.password = hashPassword(password)
                 this.role = role
+                this.club = club
             }
         }
 
@@ -55,6 +59,8 @@ class User(id: EntityID<Long>) : LongEntity(id) {
     var password by Users.password
     var mail by Users.mail
     var role by Users.role
+    var webAuthnUserHandle by Users.webAuthnUserHandle
+    var club by Users.club
 
     fun verifyPassword(password: String): Boolean {
 

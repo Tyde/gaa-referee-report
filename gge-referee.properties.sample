@@ -17,3 +17,15 @@ postgres.port=5432
 postgres.database=postgres
 postgres.user=postgres
 postgres.password=postgres
+
+openrouter.apiKey=
+openrouter.model=deepseek/deepseek-v4-pro
+
+# Monthly referee report schedule (recipients are managed in the Admin UI)
+# monthlyReport.dayOfMonth=1
+# monthlyReport.hour=8
+
+# Optional WebAuthn / Passkey overrides (defaults derived from server.url)
+# webauthn.rpId=referee.gaelicgames.eu
+# webauthn.rpName=GGE Referee Report Portal
+# webauthn.origins=https://referee.gaelicgames.eu

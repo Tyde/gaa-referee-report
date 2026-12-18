@@ -24,11 +24,7 @@ import java.util.*
 
 fun Route.sites() {
     get("/login") {
-        var invalidCredentials = false
-        if (call.request.queryParameters["invalidCredentials"] != null) {
-            invalidCredentials = true
-        }
-        call.respond(FreeMarkerContent("login.ftl", mapOf("isInvalidCredentialsCase" to invalidCredentials)))
+        respondWithStaticFileOnSystem("login.html")
     }
 
     authenticate("auth-form") {
@@ -37,17 +33,7 @@ fun Route.sites() {
             println(thisUser)
             if(thisUser != null) {
                 println("redirect!")
-                val generatedUUID = UUID.randomUUID()
-                val session = lockedTransaction {
-                    val dbSession = Session.new {
-                        user = thisUser.user
-                        uuid = generatedUUID
-                        expires = LocalDateTime.now().plusDays(1)
-                    }
-                    SessionWithUserData.fromSession(dbSession)
-                }
-                CacheUtil.cacheSession(session)
-                call.sessions.set(UserSession(generatedUUID))
+                call.createAndSetUserSession(thisUser.user)
                 if(call.parameters.contains("noRedirect")) {
                     call.respond("Logged in")
                 } else{
@@ -88,6 +74,8 @@ fun Route.sites() {
             TournamentReportShareLink.find { TournamentReportShareLinks.uuid eq uuid }.firstOrNull()
         }
         if (report != null) {
+            respondWithStaticFileOnSystem("show_report.html")
+            /*
             val resource =
                 this.javaClass.classLoader.getResourceAsStream("static/show_report.html")
             if (resource != null) {
@@ -96,7 +84,7 @@ fun Route.sites() {
                 }
             } else {
                 call.respond(HttpStatusCode.InternalServerError)
-            }
+            }*/
         } else {
             call.respondText(
                 "This share link does not exist or is expired",
@@ -178,6 +166,10 @@ fun Route.sites() {
         respondWithStaticFileOnSystem("public_dashboard.html")
 
     }
+
+    get("/stats") {
+        respondWithStaticFileOnSystem("stats.html")
+    }
 }
 
 private suspend fun PipelineContext<Unit, ApplicationCall>.respondWithStaticFileOnSystem(
@@ -197,4 +189,18 @@ private suspend fun PipelineContext<Unit, ApplicationCall>.respondWithStaticFile
     } else {
         call.respondText("Resource not found", status = HttpStatusCode.InternalServerError)
     }
+}
+
+suspend fun ApplicationCall.createAndSetUserSession(user: User) {
+    val generatedUUID = UUID.randomUUID()
+    val session = lockedTransaction {
+        val dbSession = Session.new {
+            this.user = user
+            this.uuid = generatedUUID
+            this.expires = LocalDateTime.now().plusDays(1)
+        }
+        SessionWithUserData.fromSession(dbSession)
+    }
+    CacheUtil.cacheSession(session)
+    sessions.set(UserSession(generatedUUID))
 }

@@ -4,12 +4,17 @@ import com.natpryce.konfig.*
 import eu.gaelicgames.referee.data.User
 import eu.gaelicgames.referee.data.UserRole
 import java.io.File
+import java.net.URI
 
 object GGERefereeConfig {
     var mailjetSecretKey: String
     var mailjetPublicKey: String
 
     var serverUrl: String
+
+    var webAuthnRpId: String
+    var webAuthnRpName: String
+    var webAuthnOrigins: Set<String>
 
     private var adminFirstName : String
     private var adminLastName : String
@@ -26,7 +31,11 @@ object GGERefereeConfig {
     var postgresUser : String
     var postgresPassword : String
 
-    var claudeAccessToken : String
+    var openRouterApiKey : String
+    var openRouterModel : String
+
+    var monthlyReportDayOfMonth: Int
+    var monthlyReportHour: Int
     object mailjet : PropertyGroup() {
         val public by stringType
         val secret by stringType
@@ -57,8 +66,20 @@ object GGERefereeConfig {
         val password by stringType
     }
 
-    object claude : PropertyGroup() {
-        val accessToken by stringType
+    object openrouter : PropertyGroup() {
+        val apiKey by stringType
+        val model by stringType
+    }
+
+    object monthlyReport : PropertyGroup() {
+        val dayOfMonth by intType
+        val hour by intType
+    }
+
+    object webauthn : PropertyGroup() {
+        val rpId by stringType
+        val rpName by stringType
+        val origins by stringType
     }
 
     init {
@@ -68,6 +89,25 @@ object GGERefereeConfig {
         mailjetPublicKey = config[mailjet.public]
         mailjetSecretKey = config[mailjet.secret]
         serverUrl = config[server.url]
+
+        val serverUri = runCatching { URI(serverUrl) }.getOrNull()
+        val defaultRpId = serverUri?.host?.takeIf { it.isNotBlank() } ?: "localhost"
+        val defaultOrigin = if (serverUri?.scheme != null && serverUri.host != null) {
+            val portPart = if (serverUri.port != -1) ":${serverUri.port}" else ""
+            "${serverUri.scheme}://${serverUri.host}$portPart"
+        } else {
+            serverUrl.trimEnd('/')
+        }
+
+        webAuthnRpId = config.getOrNull(webauthn.rpId)?.takeIf { it.isNotBlank() } ?: defaultRpId
+        webAuthnRpName = config.getOrNull(webauthn.rpName)?.takeIf { it.isNotBlank() } ?: "GGE Referee Report Portal"
+        webAuthnOrigins = config.getOrNull(webauthn.origins)
+            ?.split(",")
+            ?.map { it.trim().trimEnd('/') }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            ?.takeIf { it.isNotEmpty() }
+            ?: setOf(defaultOrigin)
 
         adminFirstName = config[Key("admin.first_name", stringType)]
         adminLastName = config[Key("admin.last_name", stringType)]
@@ -84,8 +124,12 @@ object GGERefereeConfig {
         postgresUser = config[postgres.user]
         postgresPassword = config[postgres.password]
 
-        claudeAccessToken = config[claude.accessToken]
+        openRouterApiKey = config[openrouter.apiKey]
+        openRouterModel = config[openrouter.model]
 
+        // Monthly report config
+        monthlyReportDayOfMonth = config.getOrNull(monthlyReport.dayOfMonth) ?: 1
+        monthlyReportHour = config.getOrNull(monthlyReport.hour) ?: 8
 
     }
 

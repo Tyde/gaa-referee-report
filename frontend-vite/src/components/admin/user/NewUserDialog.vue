@@ -68,6 +68,8 @@ function addNewReferee() {
       <InputText v-model="newUser.lastName"/>
       <h5>Email</h5>
       <InputText v-model="newUser.mail"/>
+      <h5>Club (optional)</h5>
+      <InputText v-model="newUser.club"/>
 
       <div class="flex justify-end">
         <Button

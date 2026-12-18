@@ -5,6 +5,7 @@ import {getAllUsers, resetRefereePasswordOnServer, updateUserOnServer} from "@/u
 import {computed, onMounted, ref} from "vue";
 import type {DataTableRowEditSaveEvent} from "primevue/datatable";
 import NewUserDialog from "@/components/admin/user/NewUserDialog.vue";
+import UserPasskeysDialog from "@/components/admin/user/UserPasskeysDialog.vue";
 import type {RefereeWithRoleDEO} from "@/types/referee_types";
 import {RefereeRole, SetRefereeRoleDEO} from "@/types/referee_types";
 import {updateUserRole} from "@/utils/api/referee_api";
@@ -33,6 +34,13 @@ const props = defineProps<{
 
 const editingUsers = ref<RefereeWithRoleDEO[]>([]);
 const showNewUserDialog = ref(false);
+const passkeyDialogVisible = ref(false);
+const passkeyDialogUser = ref<RefereeWithRoleDEO | null>(null);
+
+function openPasskeysDialog(user: RefereeWithRoleDEO) {
+  passkeyDialogUser.value = user;
+  passkeyDialogVisible.value = true;
+}
 onMounted(() => {
   updateUserList()
 })
@@ -45,7 +53,7 @@ function updateUserList() {
 
 function editUser(event: DataTableRowEditSaveEvent) {
 
-  let {newData, index} = event
+  const {newData, index} = event
   updateUserOnServer(newData)
       .then(() => {
         users.value[index] = newData
@@ -64,23 +72,23 @@ function setRefereeRole(user: RefereeWithRoleDEO, role: RefereeRole) {
 }
 
 function deactivateUser(user: RefereeWithRoleDEO) {
-  setRefereeRole(user, RefereeRole.Enum.INACTIVE)
+  setRefereeRole(user, RefereeRole.enum.INACTIVE)
 }
 
 function activateDeactivatedUser(user: RefereeWithRoleDEO) {
-  setRefereeRole(user, RefereeRole.Enum.REFEREE)
+  setRefereeRole(user, RefereeRole.enum.REFEREE)
 }
 
 function makeAdmin(user: RefereeWithRoleDEO) {
-  setRefereeRole(user, RefereeRole.Enum.ADMIN)
+  setRefereeRole(user, RefereeRole.enum.ADMIN)
 }
 
 function makeRefereeAndCCC(user: RefereeWithRoleDEO) {
-  setRefereeRole(user, RefereeRole.Enum.REFEREE_AND_CCC)
+  setRefereeRole(user, RefereeRole.enum.REFEREE_AND_CCC)
 }
 
 function makeCCC(user: RefereeWithRoleDEO) {
-  setRefereeRole(user, RefereeRole.Enum.CCC)
+  setRefereeRole(user, RefereeRole.enum.CCC)
 }
 
 function resetPassword(user: RefereeWithRoleDEO) {
@@ -140,60 +148,71 @@ function newSuccessMessage(message: string) {
           <InputText v-model="slotProps.data[slotProps.field]"/>
         </template>
       </Column>
+      <Column field="club" header="Club" sortable>
+        <template #editor="slotProps">
+          <InputText v-model="slotProps.data[slotProps.field]"/>
+        </template>
+      </Column>
       <Column>
         <template #body="{data}:{data: RefereeWithRoleDEO}">
-          <div v-if="data.role === RefereeRole.Enum.WAITING_FOR_ACTIVATION"> Did not set password yet. </div>
-          <div v-else-if="data.role === RefereeRole.Enum.REFEREE">Referee</div>
-          <div v-else-if="data.role === RefereeRole.Enum.INACTIVE">Inactive</div>
-          <div v-else-if="data.role === RefereeRole.Enum.ADMIN">Admin</div>
-          <div v-else-if="data.role === RefereeRole.Enum.CCC">CCC</div>
-          <div v-else-if="data.role === RefereeRole.Enum.REFEREE_AND_CCC">Referee and CCC</div>
+          <div v-if="data.role === RefereeRole.enum.WAITING_FOR_ACTIVATION"> Did not set password yet. </div>
+          <div v-else-if="data.role === RefereeRole.enum.REFEREE">Referee</div>
+          <div v-else-if="data.role === RefereeRole.enum.INACTIVE">Inactive</div>
+          <div v-else-if="data.role === RefereeRole.enum.ADMIN">Admin</div>
+          <div v-else-if="data.role === RefereeRole.enum.CCC">CCC</div>
+          <div v-else-if="data.role === RefereeRole.enum.REFEREE_AND_CCC">Referee and CCC</div>
           <Button
-              v-if="data.role === RefereeRole.Enum.REFEREE"
+              v-if="data.role === RefereeRole.enum.REFEREE"
               icon="pi pi-user-minus"
               label="Deactivate"
               class="mr-2 p-button-rounded p-button-danger text-sm"
               @click="() => deactivateUser(data)"></Button>
           <Button
-              v-if="data.role === RefereeRole.Enum.INACTIVE"
+              v-if="data.role === RefereeRole.enum.INACTIVE"
               icon="pi pi-user-plus"
               label="Activate User"
               class="mr-2 p-button-rounded p-button-success text-sm"
               @click="() => activateDeactivatedUser(data)"></Button>
           <Button
-              v-if="data.role === RefereeRole.Enum.REFEREE"
+              v-if="data.role === RefereeRole.enum.REFEREE"
               icon="pi pi-lock-open"
               label="Make Admin"
               class="mr-2 p-button-rounded p-button-warning text-sm"
               @click="() => makeAdmin(data)"></Button>
 
           <Button
-              v-if="data.role === RefereeRole.Enum.REFEREE || data.role == RefereeRole.Enum.CCC"
+              v-if="data.role === RefereeRole.enum.REFEREE || data.role == RefereeRole.enum.CCC"
               icon="pi pi-user-plus"
               label="Make Both Referee and CCC"
               class="mr-2 p-button-rounded p-button-help text-sm"
               @click="() => makeRefereeAndCCC(data)"></Button>
           <Button
-              v-if="data.role === RefereeRole.Enum.REFEREE_AND_CCC"
+              v-if="data.role === RefereeRole.enum.REFEREE_AND_CCC"
               icon="pi pi-user-minus"
               label="Make just Referee"
               class="mr-2 p-button-rounded p-button-help text-sm"
               @click="() => activateDeactivatedUser(data)"></Button>
           <Button
-              v-if="data.role === RefereeRole.Enum.REFEREE_AND_CCC"
+              v-if="data.role === RefereeRole.enum.REFEREE_AND_CCC"
               icon="pi pi-user-minus"
               label="Make just CCC"
               class="mr-2 p-button-rounded p-button-help text-sm"
               @click="() => makeCCC(data)"></Button>
           <Button
-              v-if="data.role !== RefereeRole.Enum.WAITING_FOR_ACTIVATION"
+              v-if="data.role !== RefereeRole.enum.WAITING_FOR_ACTIVATION && data.role !== RefereeRole.enum.CCC_WAITING_FOR_ACTIVATION"
+              icon="pi pi-key"
+              label="Passkeys"
+              class="mr-2 p-button-rounded p-button-secondary text-sm"
+              @click="() => openPasskeysDialog(data)"></Button>
+          <Button
+              v-if="data.role !== RefereeRole.enum.WAITING_FOR_ACTIVATION"
               label="Reset Password"
               class="mr-2 p-button-rounded p-button-secondary text-sm"
               @click="() => resetPassword(data)"></Button>
 
 
           <Button
-              v-if="data.role == RefereeRole.Enum.WAITING_FOR_ACTIVATION"
+              v-if="data.role == RefereeRole.enum.WAITING_FOR_ACTIVATION"
               label="Resend Activation Mail"
               class="mr-2 p-button-rounded p-button-secondary text-sm"
               @click="() => resetPassword(data)"></Button>
@@ -206,6 +225,11 @@ function newSuccessMessage(message: string) {
         v-model:visible="showNewUserDialog"
         @newRefereeAdded="() => updateUserList()"
         :referee-mode="refereeMode"
+    />
+
+    <UserPasskeysDialog
+        v-model:visible="passkeyDialogVisible"
+        :user="passkeyDialogUser"
     />
   </div>
 </template>
