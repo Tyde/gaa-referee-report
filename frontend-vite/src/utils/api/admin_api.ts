@@ -7,6 +7,13 @@ import type {NewUser} from "@/types/referee_types";
 import {NewRuleDEO, NewRuleVersionDEO, Rule, RuleHistoryDEO, RuleTranslation} from "@/types/rules_types";
 import {DatabaseTournament, databaseTournamentToTournamentDAO} from "@/types/tournament_types";
 import {ApiTokenCreatedDEO, ApiTokenDEO, NewApiTokenDEO} from "@/types/api_token_types";
+import {
+    DeleteMonthlyReportRecipientDEO,
+    MonthlyReportRecipientDEO,
+    MonthlyReportRegionDEO,
+    NewMonthlyReportRecipientDEO,
+    SendMonthlyReportDEO
+} from "@/types/monthly_report_types";
 
 
 
@@ -126,4 +133,31 @@ export async function listApiTokens(): Promise<Array<ApiTokenDEO>> {
 export async function revokeApiToken(id: number) {
     return makePostRequest("/api/api_token/revoke", {id: id})
         .then(data => parseAndHandleDEO(data, ApiTokenDEO))
+}
+
+export async function listMonthlyReportRecipients(): Promise<Array<MonthlyReportRecipientDEO>> {
+    return fetch("/api/monthly_report_recipient/all")
+        .then(response => response.json())
+        .then(data => parseAndHandleDEO(data, z.array(MonthlyReportRecipientDEO)))
+}
+
+export async function createMonthlyReportRecipient(recipient: NewMonthlyReportRecipientDEO) {
+    return makePostRequest("/api/monthly_report_recipient/new", recipient)
+        .then(data => parseAndHandleDEO(data, MonthlyReportRecipientDEO))
+}
+
+export async function deleteMonthlyReportRecipient(id: number) {
+    return makePostRequest("/api/monthly_report_recipient/delete", {id: id})
+        .then(data => parseAndHandleDEO(data, DeleteMonthlyReportRecipientDEO))
+}
+
+export async function getMonthlyReport(regionId: number, yearMonth: string): Promise<MonthlyReportRegionDEO> {
+    return fetch(`/api/monthly_report/get/${regionId}/${yearMonth}`)
+        .then(response => response.json())
+        .then(data => parseAndHandleDEO(data, MonthlyReportRegionDEO))
+}
+
+export async function sendMonthlyReport(request: SendMonthlyReportDEO): Promise<{success: boolean, message: string}> {
+    return makePostRequest("/api/monthly_report/send", request)
+        .then(data => parseAndHandleDEO(data, z.object({success: z.boolean(), message: z.string()})))
 }

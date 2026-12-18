@@ -33,6 +33,9 @@ object GGERefereeConfig {
 
     var openRouterApiKey : String
     var openRouterModel : String
+
+    var monthlyReportDayOfMonth: Int
+    var monthlyReportHour: Int
     object mailjet : PropertyGroup() {
         val public by stringType
         val secret by stringType
@@ -66,6 +69,11 @@ object GGERefereeConfig {
     object openrouter : PropertyGroup() {
         val apiKey by stringType
         val model by stringType
+    }
+
+    object monthlyReport : PropertyGroup() {
+        val dayOfMonth by intType
+        val hour by intType
     }
 
     object webauthn : PropertyGroup() {
@@ -119,6 +127,9 @@ object GGERefereeConfig {
         openRouterApiKey = config[openrouter.apiKey]
         openRouterModel = config[openrouter.model]
 
+        // Monthly report config
+        monthlyReportDayOfMonth = config.getOrNull(monthlyReport.dayOfMonth) ?: 1
+        monthlyReportHour = config.getOrNull(monthlyReport.hour) ?: 8
 
     }
 

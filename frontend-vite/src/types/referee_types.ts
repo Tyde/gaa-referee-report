@@ -5,13 +5,14 @@ export const Referee = z.object({
     firstName: z.string(),
     lastName: z.string(),
     mail: z.string(),
+    club: z.string().default(""),
 })
 export type Referee = z.infer<typeof Referee>
 
 
 
 export const UpdateRefereeDAO = Referee.partial({
-    firstName: true, lastName: true, mail: true
+    firstName: true, lastName: true, mail: true, club: true
 })
 export type UpdateRefereeDAO = z.infer<typeof UpdateRefereeDAO>
 
@@ -56,6 +57,7 @@ export interface NewUser {
     lastName?: string,
     mail?: string,
     isReferee?: boolean, // if false, the user is a CCC member
+    club?: string,
 }
 
 

@@ -185,6 +185,18 @@ class TournamentReportShareLink(id:EntityID<Long>):LongEntity(id) {
     var uuid by TournamentReportShareLinks.uuid
 }
 
+object MonthlyReportRecipients : LongIdTable() {
+    val email = varchar("email", 200)
+    // Null region = receives reports for ALL regions (global recipient)
+    val region = optReference("region", Regions)
+}
+
+class MonthlyReportRecipient(id: EntityID<Long>) : LongEntity(id) {
+    companion object : LongEntityClass<MonthlyReportRecipient>(MonthlyReportRecipients)
+    var email by MonthlyReportRecipients.email
+    var region by Region optionalReferencedOn MonthlyReportRecipients.region
+}
+
 object TournamentReportTeamPreSelections : LongIdTable() {
     val report = reference("report", TournamentReports)
     val team = reference("team", Teams)

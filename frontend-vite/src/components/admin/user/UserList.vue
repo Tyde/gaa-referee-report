@@ -148,6 +148,11 @@ function newSuccessMessage(message: string) {
           <InputText v-model="slotProps.data[slotProps.field]"/>
         </template>
       </Column>
+      <Column field="club" header="Club" sortable>
+        <template #editor="slotProps">
+          <InputText v-model="slotProps.data[slotProps.field]"/>
+        </template>
+      </Column>
       <Column>
         <template #body="{data}:{data: RefereeWithRoleDEO}">
           <div v-if="data.role === RefereeRole.enum.WAITING_FOR_ACTIVATION"> Did not set password yet. </div>

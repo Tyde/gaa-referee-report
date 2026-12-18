@@ -53,6 +53,19 @@ const items = ref([
     label: "API Tokens",
     route: "/api-tokens",
     icon: "pi pi-fw pi-key"
+  }, {
+    label: "Monthly Report",
+    icon: "pi pi-fw pi-envelope",
+    items: [
+      {
+        label: "View Report",
+        route: "/monthly-report"
+      },
+      {
+        label: "Recipients",
+        route: "/monthly-report-recipients"
+      }
+    ]
   }
 
 ])

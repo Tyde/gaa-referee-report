@@ -283,6 +283,27 @@ fun Route.adminApiRouting() {
         }
     }
 
+    get<Api.MonthlyReportRecipient.All> {
+        val recipients = getAllMonthlyReportRecipients()
+        call.respond(recipients)
+    }
+
+    post<Api.MonthlyReportRecipient.New> {
+        receiveAndHandleDEO<NewMonthlyReportRecipientDEO> { newDEO ->
+            newDEO.createInDatabase().getOrElse {
+                ApiError(ApiErrorOptions.INSERTION_FAILED, it.message ?: "Unknown error")
+            }
+        }
+    }
+
+    post<Api.MonthlyReportRecipient.Delete> {
+        receiveAndHandleDEO<DeleteMonthlyReportRecipientDEO> { deleteDEO ->
+            deleteDEO.deleteFromDatabase().getOrElse {
+                ApiError(ApiErrorOptions.DELETE_FAILED, it.message ?: "Unknown error")
+            }
+        }
+    }
+
 
     /*
         get<Api.User.Activate> { activate ->

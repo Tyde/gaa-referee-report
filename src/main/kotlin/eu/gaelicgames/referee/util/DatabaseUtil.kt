@@ -110,7 +110,8 @@ object DatabaseHandler {
         PitchGoalDimensionOptions,
         Pitches,
         ActivationTokens,
-        TournamentReportShareLinks
+        TournamentReportShareLinks,
+        MonthlyReportRecipients
     )
 
     suspend fun createSchema() {
@@ -206,6 +207,12 @@ object DatabaseHandler {
 
             //Migration 12 - Passkey (WebAuthn) support
             SchemaUtils.createMissingTablesAndColumns(Users, PasskeyCredentials, PasskeyChallenges)
+
+            //Migration 13 - Add club field to Users
+            SchemaUtils.createMissingTablesAndColumns(Users)
+
+            //Migration 14 - Monthly report recipients table
+            SchemaUtils.createMissingTablesAndColumns(MonthlyReportRecipients)
         }
 
         //Migration 10 backfill: every team already merged away becomes a

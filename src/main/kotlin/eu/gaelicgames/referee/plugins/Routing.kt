@@ -101,6 +101,10 @@ fun Application.configureRouting() {
             CCCApiRouting()
         }
 
+        authenticate("admin-session", "ccc-session") {
+            monthlyReportRouting()
+        }
+
         post<Api.User.ValidateActivationToken> {
             //This has to be outside any authentication context as user is still in the process of being created
             val token = kotlin.runCatching {

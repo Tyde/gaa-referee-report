@@ -443,6 +443,34 @@ class Api() {
     }
 
     @Serializable
+    @Resource("monthly_report_recipient")
+    class MonthlyReportRecipient(val parent: Api) {
+        @Serializable
+        @Resource("new")
+        class New(val parent: MonthlyReportRecipient)
+
+        @Serializable
+        @Resource("all")
+        class All(val parent: MonthlyReportRecipient)
+
+        @Serializable
+        @Resource("delete")
+        class Delete(val parent: MonthlyReportRecipient)
+    }
+
+    @Serializable
+    @Resource("monthly_report")
+    class MonthlyReport(val parent: Api) {
+        @Serializable
+        @Resource("get/{regionId}/{yearMonth}")
+        class Get(val parent: MonthlyReport, val regionId: Long, val yearMonth: String)
+
+        @Serializable
+        @Resource("send")
+        class Send(val parent: MonthlyReport)
+    }
+
+    @Serializable
     @Resource("stats")
     class Stats(val parent: Api = Api())
 

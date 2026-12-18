@@ -87,6 +87,11 @@ function navigateToHome() {
                   icon="pi pi-cog"
                   class="p-button-success m-2 ml-2" @click="router.push('/setup-tournament')"></Button>
         </div>
+        <div v-if="store.isRefereeAndCCC || store.isAdmin || store.isCCC">
+          <Button label="Monthly Report"
+                  icon="pi pi-envelope"
+                  class="p-button-help m-2 ml-2" @click="router.push('/monthly-report')"></Button>
+        </div>
         <div >
           <Button label="Logout" icon="pi pi-sign-out" class="p-button-danger m-2 ml-2" @click="logout"></Button>
         </div>

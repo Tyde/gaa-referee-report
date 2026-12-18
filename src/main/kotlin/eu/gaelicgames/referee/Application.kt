@@ -6,6 +6,7 @@ import eu.gaelicgames.referee.plugins.configureSecurity
 import eu.gaelicgames.referee.plugins.configureSerialization
 import eu.gaelicgames.referee.plugins.configureTemplating
 import eu.gaelicgames.referee.services.CleanExpiredDataService
+import eu.gaelicgames.referee.services.MonthlyReportService
 import eu.gaelicgames.referee.services.NotifyCCCService
 import eu.gaelicgames.referee.services.SanitizeDataService
 import eu.gaelicgames.referee.util.*
@@ -91,6 +92,11 @@ fun Application.refereeApplicationModule() {
     launch (Dispatchers.Default) {
         val sanitizeDataService = SanitizeDataService(this)
         sanitizeDataService.start()
+    }
+
+    launch (Dispatchers.Default) {
+        val monthlyReportService = MonthlyReportService(this)
+        monthlyReportService.start()
     }
 
 

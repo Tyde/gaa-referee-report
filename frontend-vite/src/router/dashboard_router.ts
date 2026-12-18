@@ -5,6 +5,7 @@ import TournamentReportList from "@/components/admin/TournamentReportList.vue";
 import FullTournamentReport from "@/components/admin/tournaments/FullTournamentReport.vue";
 import AdminShowReport from "@/components/admin/AdminShowReport.vue";
 import SetupFutureTournament from "@/components/tournament/SetupFutureTournament.vue";
+import MonthlyReportViewer from "@/components/admin/MonthlyReportViewer.vue";
 
 export const routes = [
     {
@@ -37,5 +38,9 @@ export const routes = [
     {
         path: "/setup-tournament",
         component: SetupFutureTournament
+    },
+    {
+        path: "/monthly-report",
+        component: MonthlyReportViewer
     }
 ]
