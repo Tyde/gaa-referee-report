@@ -14,13 +14,13 @@ import io.ktor.server.resources.*
 import io.ktor.server.resources.post
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import java.time.YearMonth
+import java.time.LocalDate
 
 /**
  * Monthly report viewing and manual sending.
  *
- * GET  /api/monthly_report/get/{regionId}/{yearMonth}  — view report data (Admin, CCC, Referee+CCC)
- * POST /api/monthly_report/send                         — manually send report email (Admin only)
+ * GET  /api/monthly_report/get/{regionId}?from=yyyy-MM-dd&to=yyyy-MM-dd  — view report (Admin, CCC, Referee+CCC)
+ * POST /api/monthly_report/send                                            — manually send report email (Admin only)
  */
 fun Route.monthlyReportRouting() {
 
@@ -31,13 +31,18 @@ fun Route.monthlyReportRouting() {
             return@get
         }
 
-        val yearMonth = runCatching { YearMonth.parse(request.yearMonth) }.getOrNull()
-        if (yearMonth == null) {
-            call.respond(ApiError(ApiErrorOptions.ILLEGAL_ARGUMENT, "Invalid yearMonth format, expected yyyy-MM"))
+        val fromDate = runCatching { LocalDate.parse(request.from) }.getOrNull()
+        val toDate = runCatching { LocalDate.parse(request.to) }.getOrNull()
+        if (fromDate == null || toDate == null) {
+            call.respond(ApiError(ApiErrorOptions.ILLEGAL_ARGUMENT, "Invalid date format, expected yyyy-MM-dd"))
+            return@get
+        }
+        if (fromDate.isAfter(toDate)) {
+            call.respond(ApiError(ApiErrorOptions.ILLEGAL_ARGUMENT, "'from' date must be before or equal to 'to' date"))
             return@get
         }
 
-        val report = generateMonthlyReport(request.regionId, yearMonth)
+        val report = generateMonthlyReport(request.regionId, fromDate, toDate)
         if (report == null) {
             call.respond(ApiError(ApiErrorOptions.NOT_FOUND, "Region not found"))
         } else {
@@ -53,10 +58,16 @@ fun Route.monthlyReportRouting() {
         }
 
         receiveAndHandleDEO<SendMonthlyReportDEO> { sendDEO ->
-            val yearMonth = runCatching { YearMonth.parse(sendDEO.yearMonth) }.getOrNull()
-                ?: return@receiveAndHandleDEO ApiError(ApiErrorOptions.ILLEGAL_ARGUMENT, "Invalid yearMonth format, expected yyyy-MM")
+            val fromDate = runCatching { LocalDate.parse(sendDEO.fromDate) }.getOrNull()
+                ?: return@receiveAndHandleDEO ApiError(ApiErrorOptions.ILLEGAL_ARGUMENT, "Invalid fromDate format, expected yyyy-MM-dd")
+            val toDate = runCatching { LocalDate.parse(sendDEO.toDate) }.getOrNull()
+                ?: return@receiveAndHandleDEO ApiError(ApiErrorOptions.ILLEGAL_ARGUMENT, "Invalid toDate format, expected yyyy-MM-dd")
 
-            val report = generateMonthlyReport(sendDEO.regionId, yearMonth)
+            if (fromDate.isAfter(toDate)) {
+                return@receiveAndHandleDEO ApiError(ApiErrorOptions.ILLEGAL_ARGUMENT, "'from' date must be before or equal to 'to' date")
+            }
+
+            val report = generateMonthlyReport(sendDEO.regionId, fromDate, toDate)
                 ?: return@receiveAndHandleDEO ApiError(ApiErrorOptions.NOT_FOUND, "Region not found")
 
             val recipients = getMonthlyReportRecipientEmailsForRegion(sendDEO.regionId)

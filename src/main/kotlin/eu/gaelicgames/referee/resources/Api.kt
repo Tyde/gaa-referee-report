@@ -462,8 +462,8 @@ class Api() {
     @Resource("monthly_report")
     class MonthlyReport(val parent: Api) {
         @Serializable
-        @Resource("get/{regionId}/{yearMonth}")
-        class Get(val parent: MonthlyReport, val regionId: Long, val yearMonth: String)
+        @Resource("get/{regionId}")
+        class Get(val parent: MonthlyReport, val regionId: Long, val from: String, val to: String)
 
         @Serializable
         @Resource("send")

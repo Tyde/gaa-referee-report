@@ -166,7 +166,7 @@ object MailjetClientHandler {
             ).put(
                 Emailv31.Message.TO, receiverJSONArray
             )
-                .put(Emailv31.Message.SUBJECT, "GGE Referee Monthly Report - ${report.regionName} - ${report.reportMonth}")
+                .put(Emailv31.Message.SUBJECT, "GGE Referee Report - ${report.regionName} - ${report.fromDate} to ${report.toDate}")
                 .put(Emailv31.Message.HTMLPART, htmlBody)
         )
         val request = MailjetRequest(Emailv31.resource).property(

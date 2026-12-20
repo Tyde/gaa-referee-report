@@ -44,7 +44,8 @@ export type MonthlyReportRefereeSummaryDEO = z.infer<typeof MonthlyReportReferee
 export const MonthlyReportRegionDEO = z.object({
     regionId: z.number(),
     regionName: z.string(),
-    reportMonth: z.string(),
+    fromDate: z.string(),
+    toDate: z.string(),
     refereeTournamentRows: z.array(MonthlyReportRefereeTournamentDEO),
     refereeSummaryRows: z.array(MonthlyReportRefereeSummaryDEO),
 })
@@ -52,6 +53,7 @@ export type MonthlyReportRegionDEO = z.infer<typeof MonthlyReportRegionDEO>
 
 export const SendMonthlyReportDEO = z.object({
     regionId: z.number(),
-    yearMonth: z.string(),
+    fromDate: z.string(),
+    toDate: z.string(),
 })
 export type SendMonthlyReportDEO = z.infer<typeof SendMonthlyReportDEO>

@@ -151,8 +151,8 @@ export async function deleteMonthlyReportRecipient(id: number) {
         .then(data => parseAndHandleDEO(data, DeleteMonthlyReportRecipientDEO))
 }
 
-export async function getMonthlyReport(regionId: number, yearMonth: string): Promise<MonthlyReportRegionDEO> {
-    return fetch(`/api/monthly_report/get/${regionId}/${yearMonth}`)
+export async function getMonthlyReport(regionId: number, fromDate: string, toDate: string): Promise<MonthlyReportRegionDEO> {
+    return fetch(`/api/monthly_report/get/${regionId}?from=${fromDate}&to=${toDate}`)
         .then(response => response.json())
         .then(data => parseAndHandleDEO(data, MonthlyReportRegionDEO))
 }

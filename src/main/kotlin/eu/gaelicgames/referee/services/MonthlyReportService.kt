@@ -1,7 +1,7 @@
 package eu.gaelicgames.referee.services
 
 import eu.gaelicgames.referee.data.api.generateMonthlyReport
-import eu.gaelicgames.referee.data.api.getActiveRegionIdsForMonth
+import eu.gaelicgames.referee.data.api.getActiveRegionIdsForPeriod
 import eu.gaelicgames.referee.data.api.getMonthlyReportRecipientEmailsForRegion
 import eu.gaelicgames.referee.util.GGERefereeConfig
 import eu.gaelicgames.referee.util.MailjetClientHandler
@@ -37,16 +37,18 @@ class MonthlyReportService(
         }
 
         val previousMonth = YearMonth.from(now).minusMonths(1)
-        println("MonthlyReportService: generating reports for $previousMonth")
+        val fromDate = previousMonth.atDay(1)
+        val toDate = previousMonth.atEndOfMonth()
+        println("MonthlyReportService: generating reports for $fromDate to $toDate")
 
-        val activeRegionIds = getActiveRegionIdsForMonth(previousMonth)
+        val activeRegionIds = getActiveRegionIdsForPeriod(fromDate, toDate)
         if (activeRegionIds.isEmpty()) {
-            println("MonthlyReportService: no active regions for $previousMonth, nothing to send.")
+            println("MonthlyReportService: no active regions for $fromDate to $toDate, nothing to send.")
             return
         }
 
         for (regionId in activeRegionIds) {
-            val report = generateMonthlyReport(regionId, previousMonth) ?: continue
+            val report = generateMonthlyReport(regionId, fromDate, toDate) ?: continue
 
             val recipients = getMonthlyReportRecipientEmailsForRegion(regionId)
             if (recipients.isEmpty()) {

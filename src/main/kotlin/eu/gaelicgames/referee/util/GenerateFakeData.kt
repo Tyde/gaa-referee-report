@@ -200,6 +200,7 @@ object MockDataGenerator {
                 extraTime = ExtraTimeOption.all().toList().random()
             }
             val umpirePresentOnTime = Random.nextInt(0,10) < 8
+            val gameLength = GameLengthOption.all().toList().random()
             val gr = GameReport.new {
                 this.report = report
                 this.teamA = teamA
@@ -211,6 +212,7 @@ object MockDataGenerator {
                 this.teamAPoints = teamAPoints
                 this.teamBPoints = teamBPoints
                 this.extraTime = extraTime
+                this.gameLength = gameLength
                 this.umpirePresentOnTime = umpirePresentOnTime
                 this.umpireNotes = "No Notes"
             }

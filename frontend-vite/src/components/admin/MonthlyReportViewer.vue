@@ -2,7 +2,7 @@
 
 import {usePublicStore} from "@/utils/public_store";
 import {getMonthlyReport, sendMonthlyReport} from "@/utils/api/admin_api";
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 import {useToast} from "primevue/usetoast";
 import type {MonthlyReportRegionDEO} from "@/types/monthly_report_types";
 import {DateTime} from "luxon";
@@ -21,13 +21,87 @@ const isLoading = ref(false);
 const isSending = ref(false);
 
 const selectedRegionId = ref<number | null>(null);
-const selectedMonth = ref<Date | null>(null);
+
+// Time range presets
+const timePresets = [
+  {label: "Last month", value: "last_month"},
+  {label: "Last 3 months", value: "last_3_months"},
+  {label: "Last 6 months", value: "last_6_months"},
+  {label: "Last 12 months", value: "last_12_months"},
+  {label: "This year", value: "this_year"},
+  {label: "Last year", value: "last_year"},
+  {label: "Last 365 days", value: "last_365_days"},
+  {label: "Custom range", value: "custom"},
+]
+const selectedPreset = ref("last_month")
+const customFromDate = ref<Date | null>(null)
+const customToDate = ref<Date | null>(null)
+
+const isCustomRange = computed(() => selectedPreset.value === "custom")
+
+// Computed from/to dates based on preset or custom selection
+const fromDate = computed<string | null>(() => {
+  const now = DateTime.now()
+  switch (selectedPreset.value) {
+    case "last_month": {
+      const prev = now.minus({months: 1})
+      return prev.startOf("month").toISODate()
+    }
+    case "last_3_months":
+      return now.minus({months: 3}).startOf("month").toISODate()
+    case "last_6_months":
+      return now.minus({months: 6}).startOf("month").toISODate()
+    case "last_12_months":
+      return now.minus({months: 12}).startOf("month").toISODate()
+    case "this_year":
+      return now.startOf("year").toISODate()
+    case "last_year":
+      return now.minus({years: 1}).startOf("year").toISODate()
+    case "last_365_days":
+      return now.minus({days: 365}).toISODate()
+    case "custom":
+      return customFromDate.value ? DateTime.fromJSDate(customFromDate.value).toISODate() : null
+    default:
+      return null
+  }
+})
+
+const toDate = computed<string | null>(() => {
+  const now = DateTime.now()
+  switch (selectedPreset.value) {
+    case "last_month": {
+      const prev = now.minus({months: 1})
+      return prev.endOf("month").toISODate()
+    }
+    case "last_3_months":
+    case "last_6_months":
+    case "last_12_months":
+      return now.minus({months: 1}).endOf("month").toISODate()
+    case "this_year":
+      return now.toISODate()
+    case "last_year":
+      return now.minus({years: 1}).endOf("year").toISODate()
+    case "last_365_days":
+      return now.toISODate()
+    case "custom":
+      return customToDate.value ? DateTime.fromJSDate(customToDate.value).toISODate() : null
+    default:
+      return null
+  }
+})
+
+const canLoad = computed(() => {
+  return selectedRegionId.value !== null && fromDate.value !== null && toDate.value !== null
+})
+
+const periodLabel = computed(() => {
+  if (!fromDate.value || !toDate.value) return ""
+  if (fromDate.value === toDate.value) return fromDate.value
+  return `${fromDate.value} to ${toDate.value}`
+})
 
 onMounted(() => {
   publicStore.loadAuxiliaryInformationFromSerer()
-  // Default to previous month
-  const prevMonth = DateTime.now().minus({months: 1});
-  selectedMonth.value = prevMonth.toJSDate();
 })
 
 function showError(message: string) {
@@ -40,25 +114,27 @@ function showError(message: string) {
 }
 
 function loadReport() {
-  if (!selectedRegionId.value || !selectedMonth.value) {
+  if (!canLoad.value || !selectedRegionId.value || !fromDate.value || !toDate.value) {
     return
   }
-  const yearMonth = DateTime.fromJSDate(selectedMonth.value).toFormat("yyyy-MM")
   isLoading.value = true
   report.value = null
-  getMonthlyReport(selectedRegionId.value, yearMonth)
+  getMonthlyReport(selectedRegionId.value, fromDate.value, toDate.value)
       .then(it => report.value = it)
       .catch(err => showError(err?.message ?? String(err)))
       .finally(() => isLoading.value = false)
 }
 
 function sendReport() {
-  if (!selectedRegionId.value || !selectedMonth.value) {
+  if (!canLoad.value || !selectedRegionId.value || !fromDate.value || !toDate.value) {
     return
   }
-  const yearMonth = DateTime.fromJSDate(selectedMonth.value).toFormat("yyyy-MM")
   isSending.value = true
-  sendMonthlyReport({regionId: selectedRegionId.value, yearMonth: yearMonth})
+  sendMonthlyReport({
+    regionId: selectedRegionId.value,
+    fromDate: fromDate.value,
+    toDate: toDate.value
+  })
       .then(result => {
         toast.add({
           severity: result.success ? 'success' : 'error',
@@ -71,12 +147,17 @@ function sendReport() {
       .finally(() => isSending.value = false)
 }
 
+// Clear report when selection changes
+watch([selectedRegionId, selectedPreset, customFromDate, customToDate], () => {
+  report.value = null
+})
+
 </script>
 
 <template>
   <div class="flex flex-col items-center w-full">
     <Toast />
-    <h3>Monthly Report Viewer</h3>
+    <h3>Referee Report Viewer</h3>
     <div class="w-full lg:w-3/4 xl:w-2/3">
       <div class="card p-4 mb-4">
         <div class="flex flex-row gap-3 items-end flex-wrap">
@@ -93,12 +174,31 @@ function sendReport() {
             />
           </div>
           <div class="flex flex-col">
-            <label for="report-month">Month</label>
+            <label for="report-preset">Time range</label>
+            <Select
+                id="report-preset"
+                v-model="selectedPreset"
+                :options="timePresets"
+                optionLabel="label"
+                optionValue="value"
+                class="w-48"
+            />
+          </div>
+          <div v-if="isCustomRange" class="flex flex-col">
+            <label for="report-from">From</label>
             <DatePicker
-                id="report-month"
-                v-model="selectedMonth"
-                view="month"
-                dateFormat="yy-mm"
+                id="report-from"
+                v-model="customFromDate"
+                dateFormat="yy-mm-dd"
+                :showIcon="true"
+            />
+          </div>
+          <div v-if="isCustomRange" class="flex flex-col">
+            <label for="report-to">To</label>
+            <DatePicker
+                id="report-to"
+                v-model="customToDate"
+                dateFormat="yy-mm-dd"
                 :showIcon="true"
             />
           </div>
@@ -107,7 +207,7 @@ function sendReport() {
               icon="pi pi-search"
               class="p-button-primary"
               :loading="isLoading"
-              :disabled="!selectedRegionId || !selectedMonth"
+              :disabled="!canLoad"
               @click="loadReport"
           />
           <Button
@@ -116,9 +216,12 @@ function sendReport() {
               icon="pi pi-send"
               class="p-button-success"
               :loading="isSending"
-              :disabled="!selectedRegionId || !selectedMonth || !report"
+              :disabled="!canLoad || !report"
               @click="sendReport"
           />
+        </div>
+        <div v-if="periodLabel" class="text-sm text-gray-500 mt-2">
+          Period: {{ periodLabel }}
         </div>
       </div>
 
@@ -128,11 +231,11 @@ function sendReport() {
 
       <div v-if="report">
         <h4 class="text-lg font-bold mt-4 mb-2">
-          {{ report.regionName }} — {{ report.reportMonth }}
+          {{ report.regionName }} — {{ report.fromDate }} to {{ report.toDate }}
         </h4>
 
         <div v-if="report.refereeSummaryRows.length === 0" class="text-gray-500 italic p-4">
-          No submitted reports for this region in {{ report.reportMonth }}.
+          No submitted reports for this region between {{ report.fromDate }} and {{ report.toDate }}.
         </div>
 
         <div v-else>

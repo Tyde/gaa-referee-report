@@ -4,10 +4,9 @@ import eu.gaelicgames.referee.data.*
 import eu.gaelicgames.referee.util.lockedTransaction
 import org.jetbrains.exposed.sql.*
 import java.time.LocalDate
-import java.time.YearMonth
 
 /**
- * Generates the monthly referee report for a given region and month.
+ * Generates the referee activity report for a given region and date range.
  *
  * Detail rows: one per referee per tournament (referee, club, tournament, date, games, minutes).
  * Summary rows: one per referee (referee, club, #tournaments, #games, total minutes).
@@ -15,20 +14,19 @@ import java.time.YearMonth
  * Minutes are summed from GameLengthOption.minutes of each game report.
  * Only submitted reports are included.
  */
-suspend fun generateMonthlyReport(regionId: Long, yearMonth: YearMonth): MonthlyReportRegionDEO? {
+suspend fun generateMonthlyReport(regionId: Long, fromDate: LocalDate, toDate: LocalDate): MonthlyReportRegionDEO? {
     return lockedTransaction {
         val region = Region.findById(regionId) ?: return@lockedTransaction null
 
-        val startDate = yearMonth.atDay(1)
-        val endDate = yearMonth.atEndOfMonth()
-
         // Join: TournamentReports -> Tournaments (filter by region + date range + submitted)
         //       -> Users (referee) -> GameReports -> GameLengthOptions (minutes)
+        // GameLengthOptions is a LEFT join because gameLength is nullable on GameReports.
+        // Games without a game length still count as games, just with 0 minutes.
         val query = TournamentReports
             .innerJoin(Tournaments, { TournamentReports.tournament }, { Tournaments.id })
             .innerJoin(Users, { TournamentReports.referee }, { Users.id })
             .innerJoin(GameReports, { TournamentReports.id }, { GameReports.report })
-            .innerJoin(GameLengthOptions, { GameReports.gameLength }, { GameLengthOptions.id })
+            .leftJoin(GameLengthOptions, { GameReports.gameLength }, { GameLengthOptions.id })
             .select(
                 Users.id,
                 Users.firstName,
@@ -43,8 +41,8 @@ suspend fun generateMonthlyReport(regionId: Long, yearMonth: YearMonth): Monthly
             .where {
                 (Tournaments.region eq regionId) and
                 (TournamentReports.isSubmitted eq true) and
-                (Tournaments.date greaterEq startDate) and
-                (Tournaments.date lessEq endDate)
+                (Tournaments.date greaterEq fromDate) and
+                (Tournaments.date lessEq toDate)
             }
 
         // Group by (refereeId, tournamentId) for detail rows
@@ -78,7 +76,8 @@ suspend fun generateMonthlyReport(regionId: Long, yearMonth: YearMonth): Monthly
             val tournamentId = row[Tournaments.id].value
             val tournamentName = row[Tournaments.name]
             val tournamentDate = row[Tournaments.date]
-            val minutes = row[GameLengthOptions.minutes]
+            // gameLength is nullable — games without one count as 0 minutes
+            val minutes = row.getOrNull(GameLengthOptions.minutes) ?: 0
 
             val key = RefTournamentKey(refereeId, tournamentId)
             val acc = detailMap.getOrPut(key) {
@@ -122,7 +121,8 @@ suspend fun generateMonthlyReport(regionId: Long, yearMonth: YearMonth): Monthly
         MonthlyReportRegionDEO(
             regionId = region.id.value,
             regionName = region.name,
-            reportMonth = yearMonth.toString(),
+            fromDate = fromDate,
+            toDate = toDate,
             refereeTournamentRows = detailRows,
             refereeSummaryRows = summaryRows
         )
@@ -130,20 +130,17 @@ suspend fun generateMonthlyReport(regionId: Long, yearMonth: YearMonth): Monthly
 }
 
 /**
- * Returns all region IDs that have at least one submitted report in the given month.
+ * Returns all region IDs that have at least one submitted report in the given date range.
  */
-suspend fun getActiveRegionIdsForMonth(yearMonth: YearMonth): List<Long> {
+suspend fun getActiveRegionIdsForPeriod(fromDate: LocalDate, toDate: LocalDate): List<Long> {
     return lockedTransaction {
-        val startDate = yearMonth.atDay(1)
-        val endDate = yearMonth.atEndOfMonth()
-
         Tournaments
             .innerJoin(TournamentReports, { Tournaments.id }, { TournamentReports.tournament })
             .select(Tournaments.region)
             .where {
                 (TournamentReports.isSubmitted eq true) and
-                (Tournaments.date greaterEq startDate) and
-                (Tournaments.date lessEq endDate)
+                (Tournaments.date greaterEq fromDate) and
+                (Tournaments.date lessEq toDate)
             }
             .withDistinct()
             .map { it[Tournaments.region].value }

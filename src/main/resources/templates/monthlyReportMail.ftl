@@ -14,10 +14,10 @@
     </style>
 </head>
 <body>
-    <h1>GGE Referee Monthly Report &mdash; ${report.regionName} &mdash; ${report.reportMonth}</h1>
+    <h1>GGE Referee Report &mdash; ${report.regionName} &mdash; ${report.fromDate} to ${report.toDate}</h1>
 
     <#if report.refereeSummaryRows?size == 0>
-        <p class="no-data">No submitted reports for this region in ${report.reportMonth}.</p>
+        <p class="no-data">No submitted reports for this region between ${report.fromDate} and ${report.toDate}.</p>
     <#else>
         <h2>Summary per Referee</h2>
         <table class="summary-table">
