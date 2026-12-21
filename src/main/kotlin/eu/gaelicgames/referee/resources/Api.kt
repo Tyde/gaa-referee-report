@@ -39,6 +39,35 @@ class Api() {
         @Serializable
         @Resource("merge")
         class Merge(val parent: Team)
+
+        @Serializable
+        @Resource("history/{id}")
+        class History(val parent: Team, val id: Long)
+
+        @Serializable
+        @Resource("games/{teamId}")
+        class Games(
+            val parent: Team,
+            val teamId: Long,
+            val includeAmalgamatedTeams: Boolean = false
+        )
+
+        @Serializable
+        @Resource("alias")
+        class Alias(val parent: Team) {
+
+            @Serializable
+            @Resource("new")
+            class New(val parent: Alias)
+
+            @Serializable
+            @Resource("update")
+            class Update(val parent: Alias)
+
+            @Serializable
+            @Resource("delete")
+            class Delete(val parent: Alias)
+        }
     }
 
     @Serializable
@@ -150,6 +179,18 @@ class Api() {
         @Serializable
         @Resource("translate")
         class Translate(val parent: Rule)
+
+        @Serializable
+        @Resource("new_version")
+        class NewVersion(val parent: Rule)
+
+        @Serializable
+        @Resource("history/{id}")
+        class History(val parent: Rule, val id: Long)
+
+        @Serializable
+        @Resource("versions/{id}")
+        class Version(val parent: Rule, val id: Long)
     }
 
 
@@ -258,6 +299,22 @@ class Api() {
             class Delete(val parent: Injury)
         }
 
+        @Serializable
+        @Resource("substitution")
+        class Substitution(val parent: GameReports) {
+            @Serializable
+            @Resource("new")
+            class New(val parent: Substitution)
+
+            @Serializable
+            @Resource("update")
+            class Update(val parent: Substitution)
+
+            @Serializable
+            @Resource("delete")
+            class Delete(val parent: Substitution)
+        }
+
 
     }
 
@@ -271,6 +328,18 @@ class Api() {
         @Serializable
         @Resource("update")
         class Update(val parent: GameType)
+    }
+
+    @Serializable
+    @Resource("gamelength")
+    class GameLength(val parent: Api) {
+        @Serializable
+        @Resource("new")
+        class New(val parent: GameLength)
+
+        @Serializable
+        @Resource("update")
+        class Update(val parent: GameLength)
     }
     @Serializable
     @Resource("pitch")
@@ -356,5 +425,105 @@ class Api() {
     @Serializable
     @Resource("website_feed")
     class WebsiteFeed(val parent: Api)
+
+    @Serializable
+    @Resource("api_token")
+    class ApiToken(val parent: Api) {
+        @Serializable
+        @Resource("new")
+        class New(val parent: ApiToken)
+
+        @Serializable
+        @Resource("all")
+        class All(val parent: ApiToken)
+
+        @Serializable
+        @Resource("revoke")
+        class Revoke(val parent: ApiToken)
+    }
+
+    @Serializable
+    @Resource("monthly_report_recipient")
+    class MonthlyReportRecipient(val parent: Api) {
+        @Serializable
+        @Resource("new")
+        class New(val parent: MonthlyReportRecipient)
+
+        @Serializable
+        @Resource("all")
+        class All(val parent: MonthlyReportRecipient)
+
+        @Serializable
+        @Resource("delete")
+        class Delete(val parent: MonthlyReportRecipient)
+    }
+
+    @Serializable
+    @Resource("monthly_report")
+    class MonthlyReport(val parent: Api) {
+        @Serializable
+        @Resource("get/{regionId}")
+        class Get(val parent: MonthlyReport, val regionId: Long, val from: String, val to: String)
+
+        @Serializable
+        @Resource("send")
+        class Send(val parent: MonthlyReport)
+    }
+
+    @Serializable
+    @Resource("stats")
+    class Stats(val parent: Api = Api())
+
+    @Serializable
+    @Resource("passkey")
+    class Passkey(val parent: Api) {
+        @Serializable
+        @Resource("register")
+        class Register(val parent: Passkey) {
+            @Serializable
+            @Resource("start")
+            class Start(val parent: Register)
+
+            @Serializable
+            @Resource("finish")
+            class Finish(val parent: Register)
+        }
+
+        @Serializable
+        @Resource("login")
+        class Login(val parent: Passkey) {
+            @Serializable
+            @Resource("start")
+            class Start(val parent: Login)
+
+            @Serializable
+            @Resource("finish")
+            class Finish(val parent: Login)
+        }
+
+        @Serializable
+        @Resource("my")
+        class My(val parent: Passkey)
+
+        @Serializable
+        @Resource("rename")
+        class Rename(val parent: Passkey)
+
+        @Serializable
+        @Resource("delete")
+        class Delete(val parent: Passkey)
+
+        @Serializable
+        @Resource("user/{userId}")
+        class ForUser(val parent: Passkey, val userId: Long)
+
+        @Serializable
+        @Resource("admin")
+        class Admin(val parent: Passkey) {
+            @Serializable
+            @Resource("delete")
+            class Delete(val parent: Admin)
+        }
+    }
 
 }

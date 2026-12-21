@@ -1,6 +1,7 @@
 package eu.gaelicgames.referee.services
 
 import eu.gaelicgames.referee.data.ActivationTokens
+import eu.gaelicgames.referee.data.PasskeyChallenges
 import eu.gaelicgames.referee.data.Sessions
 import eu.gaelicgames.referee.util.lockedTransaction
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,9 @@ class CleanExpiredDataService(
             }
             ActivationTokens.deleteWhere {
                 expires less LocalDateTime.now().minusDays(1)
+            }
+            PasskeyChallenges.deleteWhere {
+                expiresAt less LocalDateTime.now()
             }
         }
         logger.info("Expired data cleaned")

@@ -5,6 +5,7 @@ import com.mailjet.client.MailjetClient
 import com.mailjet.client.MailjetRequest
 import com.mailjet.client.resource.Emailv31
 import eu.gaelicgames.referee.data.api.DisciplinaryActionStringDEO
+import eu.gaelicgames.referee.data.api.MonthlyReportRegionDEO
 import freemarker.cache.ClassTemplateLoader
 import freemarker.template.Configuration
 import io.ktor.server.application.*
@@ -127,6 +128,46 @@ object MailjetClientHandler {
                         .put("redCardList", stringWriter.toString())
                         .put("review_link", "")
                 )
+        )
+        val request = MailjetRequest(Emailv31.resource).property(
+            Emailv31.MESSAGES, payload
+        )
+        val response = mailjetClient.post(request)
+        println(response.data)
+    }
+
+    fun sendMonthlyReport(
+        report: MonthlyReportRegionDEO,
+        receivers: List<MailReceiverNamePair>,
+    ) {
+        if (receivers.isEmpty()) {
+            println("No recipients configured for monthly report region ${report.regionName}, skipping.")
+            return
+        }
+
+        val content = mapOf("report" to report)
+        val template = freeMarkerConfig.getTemplate("monthlyReportMail.ftl")
+        val stringWriter = StringWriter()
+        template.process(content, stringWriter)
+        val htmlBody = stringWriter.toString()
+
+        val receiverJSONArray = JSONArray()
+        receivers.map {
+            JSONObject().put("Email", it.mail).put("Name", it.name)
+        }.forEach {
+            receiverJSONArray.put(it)
+        }
+
+        val payload = JSONArray().put(
+            JSONObject().put(
+                Emailv31.Message.FROM,
+                JSONObject().put("Email", "refereereportsystem@gaelicgames.eu")
+                    .put("Name", "GGE Referee Report System")
+            ).put(
+                Emailv31.Message.TO, receiverJSONArray
+            )
+                .put(Emailv31.Message.SUBJECT, "GGE Referee Report - ${report.regionName} - ${report.fromDate} to ${report.toDate}")
+                .put(Emailv31.Message.HTMLPART, htmlBody)
         )
         val request = MailjetRequest(Emailv31.resource).property(
             Emailv31.MESSAGES, payload

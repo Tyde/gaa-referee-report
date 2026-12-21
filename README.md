@@ -40,6 +40,8 @@ services:
       POSTGRES_DATABASE: "referee"
       POSTGRES_USER: "referee"
       POSTGRES_PASSWORD: "password"
+      OPENROUTER_APIKEY: "api-key"
+      OPENROUTER_MODEL: "deepseek/deepseek-v4-pro"
   cache:
     image: 'redis/redis-stack-server:latest'
   db:
@@ -70,6 +72,19 @@ The build command then copies the files to the backend directory (resources/stat
 
 ## Usage
 
+### CCC regions
+
+In **Admin → CCC**, edit a member’s row, choose a **CCC region**, and save.
+You can also choose a region when registering a new member or adding the CCC role to a referee.
+Existing members start with **All regions**. Select it again to remove a restriction.
+
+An assigned member receives red-card emails only for tournaments in that region.
+The same restriction applies to other referees’ reports, combined tournament reports,
+and the monthly report viewer. Members can still open their own reports from any region.
+Administrators manage monthly email recipients separately.
+
+### Configuration
+
 The backend needs some environment variables to be set.
 Either you set them with the `gge-referee.properties` file which you 
 can setup by looking at the  `gge-referee.properties.sample` file.
@@ -79,3 +94,9 @@ The naming convention is like the following:
 
 `server.url` -> `SERVER_URL`
 
+The OpenRouter settings use the following environment variables for AI-powered rule
+translation:
+
+`openrouter.apiKey` -> `OPENROUTER_APIKEY`
+
+`openrouter.model` -> `OPENROUTER_MODEL`

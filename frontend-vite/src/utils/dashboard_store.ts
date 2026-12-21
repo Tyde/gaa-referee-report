@@ -32,6 +32,10 @@ export const useDashboardStore = defineStore('dashboard', () => {
         return false
     })
 
+    const cccRegionId = computed(() =>
+        isCCC.value || isRefereeAndCCC.value ? me.value.cccRegionId ?? null : null
+    )
+
     const isLoading = ref<boolean>(false)
     function newError(message: string) {
         console.log(message)
@@ -42,13 +46,13 @@ export const useDashboardStore = defineStore('dashboard', () => {
 
     async function fetchMyReports() {
         isLoading.value = true
-        let gcProm = getGameCodes()
+        const gcProm = getGameCodes()
             .then(serverCodes => codes.value = serverCodes)
             .catch(reason => newError(reason))
-        let myRepProm = loadMyReports()
+        const myRepProm = loadMyReports()
             .then(reports => myReports.value = reports)
             .catch(reason => newError(reason))
-        let allTournProm = loadAllTournaments()
+        const allTournProm = loadAllTournaments()
             .then(data => tournaments.value = data)
             .catch(reason => newError(reason))
         await Promise.all([gcProm, myRepProm, allTournProm])
@@ -101,6 +105,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
         me,
         isCCC,
         isRefereeAndCCC,
+        cccRegionId,
         //newError,
         fetchMyReports,
         findCodeById,

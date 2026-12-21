@@ -3,44 +3,50 @@
 import {computed, onMounted, ref} from "vue";
 import {loadAllTournaments} from "@/utils/api/tournament_api";
 import {loadAllReports} from "@/utils/api/report_api";
-import {FilterMatchMode, FilterOperator} from "primevue/api";
+import { FilterMatchMode,FilterOperator } from '@primevue/core/api';
 import {useRouter} from "vue-router";
 import type {DatabaseTournament} from "@/types/tournament_types";
 import {RegionDEO} from "@/types/tournament_types";
 import type {CompactTournamentReportDEO} from "@/types/report_types";
 import ShareReport from "@/components/dashboard/ShareReport.vue";
+import {useDashboardStore} from "@/utils/dashboard_store";
 import {usePublicStore} from "@/utils/public_store";
 import {DateTime} from "luxon";
 import RangedDateTimePicker from "@/components/util/RangedDateTimePicker.vue";
 
 
 const publicStore = usePublicStore()
+const dashboardStore = useDashboardStore()
 const router = useRouter()
 const isLoading = ref(true)
 
 const first = ref(0)
 const rows = ref(10)
 
+const reports = ref<Array<CompactTournamentReportDEO>>([])
+const ownTournamentIds = computed(() => new Set(reports.value
+    .filter(report => report.refereeId === dashboardStore.me.id)
+    .map(report => report.tournament)))
+
 const tournaments = ref<DatabaseTournament[]>([])
 const tournamentsSortedByDate = computed(() => {
   return tournaments.value.toSorted((a, b) => {
-    let relevantADate = (a.isLeague ? a.endDate : a.date) ?? DateTime.now()
-    let relevantBDate = (b.isLeague ? b.endDate : b.date) ?? DateTime.now()
+    const relevantADate = (a.isLeague ? a.endDate : a.date) ?? DateTime.now()
+    const relevantBDate = (b.isLeague ? b.endDate : b.date) ?? DateTime.now()
     return relevantADate.diff(relevantBDate).milliseconds < 0 ? 1 : -1
   })
 })
 
 const tournamentsFiltered = computed(() => {
   return tournamentsSortedByDate.value.filter(tournament => {
-    if (selectedRegion.value) {
-      return tournament.region == selectedRegion.value?.id
-    } else {
-      return true
+    if (dashboardStore.cccRegionId != null) {
+      return tournament.region === dashboardStore.cccRegionId || ownTournamentIds.value.has(tournament.id)
     }
+    return !selectedRegion.value || tournament.region === selectedRegion.value.id
   }).filter(tournament => {
-    let tDate = tournament.date
-    let isLaterThanStart = tDate.diff(dateTimeRange.value[0]).milliseconds > 0
-    let isEarlierThanEnd = tDate.diff(dateTimeRange.value[1]).milliseconds < 0
+    const tDate = tournament.date
+    const isLaterThanStart = tDate.diff(dateTimeRange.value[0]).milliseconds > 0
+    const isEarlierThanEnd = tDate.diff(dateTimeRange.value[1]).milliseconds < 0
     return isLaterThanStart && isEarlierThanEnd
   })
 })
@@ -49,7 +55,6 @@ const tournamentsPaginated = computed(() => {
   return tournamentsFiltered.value.slice(first.value, first.value + rows.value)
 })
 
-const reports = ref<Array<CompactTournamentReportDEO>>([])
 const filters = ref({
   global: {value: null, matchMode: FilterMatchMode.CONTAINS},
   refereeName: {
@@ -67,9 +72,9 @@ const filters = ref({
 })
 
 function reportsByTournament(tournament: DatabaseTournament) {
-  let filteed = reports.value.filter(report => report.tournament == tournament.id)
+  const filteed = reports.value.filter(report => report.tournament == tournament.id)
   return filteed.map(report => {
-    let code = publicStore.findCodeById(report.code)
+    const code = publicStore.findCodeById(report.code)
     return {...report, codeName: (code?.name ?? '')}
   })
 
@@ -119,7 +124,12 @@ function shareSingleReport(report: CompactTournamentReportDEO) {
   <div
       v-else>
     <RangedDateTimePicker v-model:date-range="dateRange" class="m-2"/>
-    <div class="flex flex-row justify-center content-center m-2">
+    <p v-if="dashboardStore.cccRegionId != null" class="text-center m-2">
+      Showing reports for
+      <strong>{{ publicStore.regions.find(region => region.id === dashboardStore.cccRegionId)?.name }}</strong>
+      and your own reports in other regions.
+    </p>
+    <div v-else class="flex flex-row justify-center content-center m-2">
       <div>
         <SelectButton
             v-model="selectedRegion"
@@ -134,6 +144,7 @@ function shareSingleReport(report: CompactTournamentReportDEO) {
     <div
         v-for="tournament in tournamentsPaginated"
         :key="tournament.id"
+        class="mb-8 bg-white dark:bg-surface-700 rounded-lg p-4"
     >
       <div class="flex flex-row">
         <div class="grow">
@@ -143,6 +154,7 @@ function shareSingleReport(report: CompactTournamentReportDEO) {
         </div>
         <div>
           <Button
+              v-if="dashboardStore.cccRegionId == null || tournament.region === dashboardStore.cccRegionId"
               label="Full report"
               icon="pi pi-folder-open"
               class="m-2"
@@ -154,6 +166,7 @@ function shareSingleReport(report: CompactTournamentReportDEO) {
           :value="reportsByTournament(tournament)"
           filterDisplay="menu"
           v-model:filters="filters"
+          class="report-list-table"
       >
         <Column v-if="tournament.isLeague" header="Last Game on">
           <template #body="{data}:{data:CompactTournamentReportDEO}">
@@ -204,6 +217,7 @@ function shareSingleReport(report: CompactTournamentReportDEO) {
             />
             <!-- share button: -->
             <Button
+                v-if="!dashboardStore.isCCC"
                 label="Share"
                 icon="pi pi-share-alt"
                 class="p-button-raised p-button-text"
@@ -228,17 +242,23 @@ function shareSingleReport(report: CompactTournamentReportDEO) {
 
 
 <style scoped>
-h3 {
-  @apply text-2xl;
-  @apply font-bold;
-  @apply mt-2;
-  @apply text-center;
+.report-list-table {
+  --p-datatable-header-cell-background: var(--p-surface-100);
+  --p-datatable-row-background: var(--p-surface-50);
 }
 
-h4 {
-  @apply text-xl;
-  @apply font-bold;
-  @apply mb-2;
-  @apply text-center;
+@media (prefers-color-scheme: dark) {
+  .report-list-table {
+    --p-datatable-header-cell-background: var(--p-surface-700);
+    --p-datatable-row-background: var(--p-surface-600);
+  }
 }
+
+
+
+</style>
+
+
+<style>
+
 </style>

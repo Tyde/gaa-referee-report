@@ -4,7 +4,6 @@ import eu.gaelicgames.referee.data.*
 import eu.gaelicgames.referee.data.api.*
 import eu.gaelicgames.referee.plugins.AuthorizationException
 import eu.gaelicgames.referee.plugins.receiveAndHandleDEO
-import eu.gaelicgames.referee.plugins.respondResult
 import eu.gaelicgames.referee.resources.Api
 import eu.gaelicgames.referee.util.CacheUtil
 import eu.gaelicgames.referee.util.lockedTransaction
@@ -16,6 +15,7 @@ import io.ktor.server.resources.post
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.util.pipeline.*
+import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
@@ -38,51 +38,28 @@ fun Route.refereeApiRouting() {
         }
     }
 
-    get<Api.Reports.Get> { get ->
-        val reportId = get.id
-        if (reportId >= 0) {
-            val report = CacheUtil.getCachedReport(reportId).recoverCatching {
-
-                CompleteReportDEO.fromTournamentReportId(reportId).getOrThrow()
-
-
-            }
-
-            if (report.isSuccess) {
-                val user = call.principal<UserPrincipal>()
-                val report = report.getOrThrow()
-                if (user != null) {
-                    respondResult(
-                        limitAccess(
-                            user,
-                            report,
-                            isUserAllowedPredicate = { userIt, reportIt -> reportIt.referee.id == userIt.user.id.value },
-                            isCCCAllowedPredicate = { _, reportIt -> reportIt.isSubmitted },
-                            customUserDisallowedMessage = "Report can only be accessed by the referee who created it",
-                            customCCCDisallowedMessage = "Report can only be accessed by CCC after submission",
-                        ) { it }
-                    )
-                } else {
-                    call.respond(
-                        ApiError(
-                            ApiErrorOptions.NOT_FOUND,
-                            "User not logged in"
-                        )
-                    )
-                }
-            } else {
-                call.respond(
-                    ApiError(
-                        ApiErrorOptions.NOT_FOUND,
-                        report.exceptionOrNull()?.message ?: "Unknown error"
-                    )
-                )
-                report.exceptionOrNull()?.printStackTrace()
-            }
-
-        } else {
-            call.respond(ApiError(ApiErrorOptions.NOT_FOUND, "Report id must be positive"))
+    get<Api.Reports.Get> { request ->
+        val user = call.principal<UserPrincipal>()?.user
+        if (user == null) {
+            call.respond(HttpStatusCode.Unauthorized)
+            return@get
         }
+        if (request.id < 0) {
+            call.respond(ApiError(ApiErrorOptions.NOT_FOUND, "Report id must be positive"))
+            return@get
+        }
+
+        val report = CacheUtil.getCachedReport(request.id).recoverCatching {
+            CompleteReportDEO.fromTournamentReportId(request.id).getOrThrow()
+        }.getOrElse {
+            call.respond(ApiError(ApiErrorOptions.NOT_FOUND, it.message ?: "Report not found"))
+            return@get
+        }
+        if (!user.canViewReport(report.referee.id, report.tournament.region, report.isSubmitted)) {
+            call.respond(ApiError(ApiErrorOptions.NOT_AUTHORIZED, "You cannot view this report"))
+            return@get
+        }
+        call.respond(report)
     }
 
     get<Api.Reports.My> {
@@ -99,11 +76,17 @@ fun Route.refereeApiRouting() {
 
     post<Api.Reports.UpdateAdditionalInformation> {
         receiveAndHandleDEO<UpdateReportAdditionalInformationDEO> { deo ->
-            deo.updateInDatabase().map {
-                UpdateReportAdditionalInformationDEO.fromTournamentReportReport(it)
-            }.getOrElse {
-                ApiError(ApiErrorOptions.INSERTION_FAILED, it.message ?: "Unknown error")
-            }
+            val principal = call.principal<UserPrincipal>()!!
+            limitAccess(
+                principal,
+                deo,
+                isUserAllowedPredicate = { user, it -> it.getRefereeId() == user.user.id.value },
+                customUserDisallowedMessage = "Report can only be edited by the referee who created it"
+            ) { allowedDeo ->
+                allowedDeo.updateInDatabase().map {
+                    UpdateReportAdditionalInformationDEO.fromTournamentReportReport(it)
+                }.getOrThrow()
+            }.getOrThrow()
         }
     }
 
@@ -119,21 +102,29 @@ fun Route.refereeApiRouting() {
                     "Team with same name already exists"
                 )
             }
+            val recordedBy = call.principal<UserPrincipal>()?.user
+            val changeDate = newTeam.changeDate ?: LocalDate.now()
             val newTeamDB = lockedTransaction {
-                Team.new {
+                val team = Team.new {
                     name = newTeam.name
                     isAmalgamation = false
                 }
+                writeTeamHistoryEventInTransaction(
+                    team, TeamChangeType.CREATED, changeDate,
+                    null, team.name, recordedBy
+                )
+                team
             }
-            TeamDEO.fromTeam(newTeamDB)
+            lockedTransaction { TeamDEO.fromTeam(newTeamDB) }
         }
 
     }
 
     post<Api.NewAmalgamation> {
         receiveAndHandleDEO<NewAmalgamationDEO> { newAmalgamation ->
-            newAmalgamation.createInDatabase().map {
-                TeamDEO.fromTeam(it)
+            val recordedBy = call.principal<UserPrincipal>()?.user
+            newAmalgamation.createInDatabase(recordedBy).map {
+                lockedTransaction { TeamDEO.fromTeam(it) }
             }.getOrElse {
                 ApiError(ApiErrorOptions.INSERTION_FAILED, it.message ?: "Unknown error")
             }
@@ -188,21 +179,33 @@ fun Route.refereeApiRouting() {
 
     post<Api.Reports.Update> {
         receiveAndHandleDEO<NewTournamentReportDEO> { newTournamentReportDEO ->
-            newTournamentReportDEO.updateInDatabase().map {
-                NewTournamentReportDEO.fromTournamentReport(it)
-            }.getOrElse {
-                ApiError(ApiErrorOptions.INSERTION_FAILED, it.message ?: "Unknown error")
-            }
+            val principal = call.principal<UserPrincipal>()!!
+            limitAccess(
+                principal,
+                newTournamentReportDEO,
+                isUserAllowedPredicate = { user, it -> it.getRefereeId() == user.user.id.value },
+                customUserDisallowedMessage = "Report can only be edited by the referee who created it"
+            ) { allowedDeo ->
+                allowedDeo.updateInDatabase().map {
+                    NewTournamentReportDEO.fromTournamentReport(it)
+                }.getOrThrow()
+            }.getOrThrow()
         }
     }
 
     post<Api.Reports.Submit> {
         receiveAndHandleDEO<TournamentReportByIdDEO> { deo ->
-            deo.submitInDatabase().map {
-                TournamentReportByIdDEO.fromTournamentReport(it)
-            }.getOrElse {
-                ApiError(ApiErrorOptions.INSERTION_FAILED, it.message ?: "Unknown error")
-            }
+            val principal = call.principal<UserPrincipal>()!!
+            limitAccess(
+                principal,
+                deo,
+                isUserAllowedPredicate = { user, it -> it.getRefereeId() == user.user.id.value },
+                customUserDisallowedMessage = "Report can only be submitted by the referee who created it"
+            ) { allowedDeo ->
+                allowedDeo.submitInDatabase().map {
+                    TournamentReportByIdDEO.fromTournamentReport(it)
+                }.getOrThrow()
+            }.getOrThrow()
         }
     }
 
@@ -221,9 +224,15 @@ fun Route.refereeApiRouting() {
 
     post<Api.Reports.Share> {
         receiveAndHandleDEO<TournamentReportByIdDEO> { deo ->
-            deo.createShareLink().getOrElse {
-                ApiError(ApiErrorOptions.INSERTION_FAILED, it.message ?: "Unknown error")
-            }
+            val principal = call.principal<UserPrincipal>()!!
+            limitAccess(
+                principal,
+                deo,
+                isUserAllowedPredicate = { user, it -> it.canShare(user.user) },
+                customUserDisallowedMessage = "You cannot share this report"
+            ) { allowedDeo ->
+                allowedDeo.createShareLink().getOrThrow()
+            }.getOrThrow()
         }
     }
 
@@ -278,6 +287,21 @@ fun Route.refereeApiRouting() {
         }
     }
 
+    post<Api.GameReports.Substitution.New> {
+        handleSubstitutionInput(doUpdate = false)
+    }
+    post<Api.GameReports.Substitution.Update> {
+        handleSubstitutionInput(doUpdate = true)
+    }
+    post<Api.GameReports.Substitution.Delete> {
+        val user = call.principal<UserPrincipal>()?.user!!
+        receiveAndHandleDEO<DeleteSubstitutionDEO> { deo ->
+            deo.deleteChecked(user).map { deo }.getOrElse {
+                ApiError(ApiErrorOptions.INSERTION_FAILED, it.message ?: "Unknown error")
+            }
+        }
+    }
+
     post<Api.Pitch.New> {
         handlePitchReportInput(doUpdate = false)
 
@@ -305,7 +329,9 @@ fun Route.refereeApiRouting() {
         }
         val data = if (code != null) {
             newSuspendedTransaction {
-                Rule.find { Rules.code eq code.id }.map { RuleDEO.fromRule(it) }
+                Rule.find { (Rules.code eq code.id) and (Rules.isLatest eq true) and (Rules.isDisabled eq false) }
+                    .orderBy(Rules.ruleNumberSortKey to SortOrder.ASC)
+                    .map { RuleDEO.fromRule(it) }
             }
         } else {
             newSuspendedTransaction {
@@ -328,6 +354,9 @@ fun Route.refereeApiRouting() {
 
     post<Api.User.UpdateMe> {
         receiveAndHandleDEO<UpdateRefereeDAO> { dao ->
+            if(call.principal<UserPrincipal>()?.user?.id?.value != dao.id) {
+                return@receiveAndHandleDEO ApiError(ApiErrorOptions.INSERTION_FAILED, "User can only update their own data")
+            }
             dao.updateInDatabase().map {
                 RefereeDEO.fromReferee(it)
             }.getOrElse { ApiError(ApiErrorOptions.INSERTION_FAILED, it.message ?: "Could not update user") }
@@ -436,38 +465,37 @@ private suspend fun PipelineContext<Unit, ApplicationCall>.handleInjuryInput(doU
     }
 }
 
+private suspend fun PipelineContext<Unit, ApplicationCall>.handleSubstitutionInput(doUpdate: Boolean) {
+    receiveAndHandleDEO<SubstitutionDEO> { deo ->
+        val principal = call.principal<UserPrincipal>()!!
+        limitAccess(
+            principal,
+            deo,
+            isUserAllowedPredicate = { user, substitutionDEO -> substitutionDEO.getRefereeId() == user.user.id.value },
+            customUserDisallowedMessage = "Substitution can only be edited by the referee who created the report"
+        ) { substitutionDEO ->
+            val updatedReport = if (doUpdate) {
+                deo.updateInDatabase()
+            } else {
+                deo.createInDatabase()
+            }
+            updatedReport.map { SubstitutionDEO.fromSubstitution(it) }.getOrThrow()
+        }.getOrThrow()
+    }
+}
+
 
 private suspend inline fun <reified T : Any, reified R : Any> limitAccess(
     user: UserPrincipal,
     serializableObject: T,
     isUserAllowedPredicate: (UserPrincipal, T) -> Boolean,
-    isCCCAllowedPredicate: (UserPrincipal, T) -> Boolean = { _, _ -> false },
     customUserDisallowedMessage: String = "Data can only be accessed by the referee who created it",
-    customCCCDisallowedMessage: String = "Data can only be accessed by CCC after submission",
     mapIfAllowed: (T) -> R
 ): Result<R> {
-
     val role = user.user.role
-    return if (role == UserRole.ADMIN) {
+    return if (role == UserRole.ADMIN || (role != UserRole.CCC && isUserAllowedPredicate(user, serializableObject))) {
         Result.success(mapIfAllowed(serializableObject))
-    } else if (role == UserRole.CCC) {
-        if (isCCCAllowedPredicate(user, serializableObject)) {
-            Result.success(mapIfAllowed(serializableObject))
-        } else {
-            Result.failure(AuthorizationException(customCCCDisallowedMessage))
-        }
-    } else if (role == UserRole.REFEREE_AND_CCC) {
-        if (isUserAllowedPredicate(user, serializableObject) ||
-            isCCCAllowedPredicate(user, serializableObject)) {
-            Result.success(mapIfAllowed(serializableObject))
-        } else {
-            Result.failure(AuthorizationException(customUserDisallowedMessage))
-        }
     } else {
-        if (isUserAllowedPredicate(user, serializableObject)) {
-            Result.success(mapIfAllowed(serializableObject))
-        } else {
-            Result.failure(AuthorizationException(customUserDisallowedMessage))
-        }
+        Result.failure(AuthorizationException(customUserDisallowedMessage))
     }
 }

@@ -12,6 +12,7 @@ const props = defineProps<{
   id: string
 }>();
 const isLoading = ref(true)
+const loadError = ref("")
 const currentReport = ref<Report>({} as Report)
 const allGameReports = ref<Array<GameReport>>([])
 const allPitchReports = ref<Array<Pitch>>([])
@@ -25,7 +26,9 @@ onMounted(() => {
         allPitchReports.value = reportData.pitchReports
         isLoading.value = false
       } )
-      .catch(e => store.newError(e))
+      .catch(error => {
+        loadError.value = typeof error === "string" ? error : "Could not load this report."
+      })
 
 
 })
@@ -33,7 +36,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div v-if="isLoading" class="z-[10000] flex relative">
+  <Message v-if="loadError" severity="error">{{ loadError }}</Message>
+  <div v-else-if="isLoading" class="z-[10000] flex relative">
     <span>Loading</span>
   </div>
   <template v-else>

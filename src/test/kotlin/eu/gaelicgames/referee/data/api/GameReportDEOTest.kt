@@ -35,6 +35,28 @@ internal class GameReportDEOTest {
 
 
     @Test
+    fun `access checks reject report details belonging to another referee`() = runBlocking {
+        val own = TestHelper.setUpReport()
+        val ownGameId = TestHelper.initializeGameReport(own)!!.id.value
+        val other = TestHelper.setUpReport()
+        val (game, _, card) = TestHelper.initializeGameReportAndDisciplinaryAction(other)
+        val injury = TestHelper.initializeInjury(game).second
+        val pitch = PitchReportDEO(name = "Pitch", report = other.tournamentReportID, additionalInformation = "")
+            .createInDatabase().getOrThrow()
+
+        Assertions.assertNull(GameReportDEO(id = game.id.value, report = own.tournamentReportID).getRefereeId())
+        Assertions.assertNull(DisciplinaryActionDEO(id = card.id.value, game = ownGameId).getRefereeId())
+        Assertions.assertNull(InjuryDEO(id = injury.id.value, game = ownGameId).getRefereeId())
+        Assertions.assertNull(PitchReportDEO(pitch.id.value, "Pitch", own.tournamentReportID).getRefereeId())
+
+        val ownerId = transaction { game.report.referee.id.value }
+        Assertions.assertEquals(ownerId, GameReportDEO(id = game.id.value, report = other.tournamentReportID).getRefereeId())
+        Assertions.assertEquals(ownerId, DisciplinaryActionDEO(id = card.id.value, game = game.id.value).getRefereeId())
+        Assertions.assertEquals(ownerId, InjuryDEO(id = injury.id.value, game = game.id.value).getRefereeId())
+        Assertions.assertEquals(ownerId, PitchReportDEO(pitch.id.value, "Pitch", other.tournamentReportID).getRefereeId())
+    }
+
+    @Test
     fun gameReportDEO_create() {
         runBlocking {
             val deo = GameReportDEO(
@@ -48,6 +70,7 @@ internal class GameReportDEOTest {
                 startTime = LocalDateTime.now(),
                 gameType = tournamentReportData.gameTypeIDs[0],
                 extraTime = tournamentReportData.extraTimeIDs[0],
+                gameLength = tournamentReportData.gameLengthIDs[0],
                 umpirePresentOnTime = true,
                 umpireNotes = "abv",
                 generalNotes = "def"
@@ -70,6 +93,7 @@ internal class GameReportDEOTest {
                 assert(testVal.startTime != null)
                 assert(testVal.gameType?.id?.value == tournamentReportData.gameTypeIDs[0])
                 assert(testVal.extraTime?.id?.value == tournamentReportData.extraTimeIDs[0])
+                assert(testVal.gameLength?.id?.value == tournamentReportData.gameLengthIDs[0])
                 assert(testVal.umpirePresentOnTime)
                 assert(testVal.umpireNotes == "abv")
                 assert(testVal.generalNotes == "def")
@@ -92,6 +116,7 @@ internal class GameReportDEOTest {
                 startTime = LocalDateTime.now(),
                 gameType = tournamentReportData.gameTypeIDs[0],
                 extraTime = tournamentReportData.extraTimeIDs[0],
+                gameLength = tournamentReportData.gameLengthIDs[0],
                 umpirePresentOnTime = true,
                 umpireNotes = "abv",
                 generalNotes = "def"
@@ -119,6 +144,7 @@ internal class GameReportDEOTest {
                 startTime = LocalDateTime.now(),
                 gameType = tournamentReportData.gameTypeIDs[0],
                 extraTime = tournamentReportData.extraTimeIDs[0],
+                gameLength = tournamentReportData.gameLengthIDs[0],
                 umpirePresentOnTime = true,
                 umpireNotes = "abv",
                 generalNotes = "def"
@@ -144,6 +170,7 @@ internal class GameReportDEOTest {
                 startTime = LocalDateTime.now(),
                 gameType = tournamentReportData.gameTypeIDs[0],
                 extraTime = tournamentReportData.extraTimeIDs[0],
+                gameLength = tournamentReportData.gameLengthIDs[0],
                 umpirePresentOnTime = true,
                 umpireNotes = "abv",
                 generalNotes = "def"
@@ -606,6 +633,103 @@ internal class GameReportDEOTest {
     }
 
     @Test
+    fun substitutionDEO_create() {
+        runBlocking {
+            val gameReport = TestHelper.initializeGameReport(tournamentReportData)
+            val teamID = transaction {
+                gameReport!!.teamA.id.value
+            }
+            val deo = SubstitutionDEO(
+                team = teamID,
+                playerOnFirstName = "On",
+                playerOnLastName = "Player",
+                playerOnNumber = 17,
+                playerOffFirstName = "Off",
+                playerOffLastName = "Player",
+                playerOffNumber = 9,
+                minute = 53,
+                game = gameReport!!.id.value,
+            )
+            val result = deo.createInDatabase()
+            assert(result.isSuccess) { "create failed: ${result.exceptionOrNull()}" }
+            val substitution = result.getOrNull()
+            assert(substitution != null)
+            assert(substitution!!.id.value > 0)
+
+            transaction {
+                val testVal = Substitution.findById(substitution.id.value)
+                assert(testVal != null)
+                assert(testVal!!.team.id.value == teamID)
+                assert(testVal.playerOnFirstName == "On")
+                assert(testVal.playerOnLastName == "Player")
+                assert(testVal.playerOnNumber == 17)
+                assert(testVal.playerOffFirstName == "Off")
+                assert(testVal.playerOffLastName == "Player")
+                assert(testVal.playerOffNumber == 9)
+                assert(testVal.minute == 53)
+                assert(testVal.game.id.value == gameReport.id.value)
+            }
+        }
+    }
+
+    @Test
+    fun substitutionDEO_createMissingFieldsFails() {
+        runBlocking {
+            val gameReport = TestHelper.initializeGameReport(tournamentReportData)
+            val teamID = transaction { gameReport!!.teamA.id.value }
+            val deo = SubstitutionDEO(
+                team = teamID,
+                playerOnFirstName = "On",
+                playerOnLastName = "Player",
+                playerOnNumber = 17,
+                // missing playerOff* / minute
+                game = gameReport!!.id.value,
+            )
+            val result = deo.createInDatabase()
+            assert(result.isFailure)
+            assert(result.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
+
+    @Test
+    fun substitutionDEO_update_and_delete() {
+        runBlocking {
+            val gameReport = TestHelper.initializeGameReport(tournamentReportData)
+            val teamID = transaction { gameReport!!.teamA.id.value }
+            val created = SubstitutionDEO(
+                team = teamID,
+                playerOnFirstName = "On",
+                playerOnLastName = "Player",
+                playerOnNumber = 17,
+                playerOffFirstName = "Off",
+                playerOffLastName = "Player",
+                playerOffNumber = 9,
+                minute = 53,
+                game = gameReport!!.id.value,
+            ).createInDatabase().getOrThrow()
+
+            val updateResult = SubstitutionDEO(
+                id = created.id.value,
+                minute = 60,
+                playerOnNumber = 21,
+            ).updateInDatabase()
+            assert(updateResult.isSuccess)
+            transaction {
+                val v = Substitution.findById(created.id.value)!!
+                assert(v.minute == 60)
+                assert(v.playerOnNumber == 21)
+                assert(v.playerOffNumber == 9)
+            }
+
+            val deleteResult = DeleteSubstitutionDEO(created.id.value).deleteFromDatabase()
+            assert(deleteResult.isSuccess)
+            transaction {
+                assert(Substitution.findById(created.id.value) == null)
+            }
+        }
+    }
+
+    @Test
     fun completeGameReportDEO_load() {
         runBlocking {
             val (gameReport, teamID, disciplinaryAction) = TestHelper.initializeGameReportAndDisciplinaryAction(
@@ -624,11 +748,13 @@ internal class GameReportDEOTest {
                 assert(deo.gameReport.startTime == gameReport.startTime)
                 assert(deo.gameReport.gameType == gameReport.gameType?.id?.value)
                 assert(deo.gameReport.extraTime == gameReport.extraTime?.id?.value)
+                assert(deo.gameReport.gameLength == gameReport.gameLength?.id?.value)
                 assert(deo.gameReport.umpirePresentOnTime == gameReport.umpirePresentOnTime)
                 assert(deo.gameReport.umpireNotes == gameReport.umpireNotes)
                 assert(deo.gameReport.generalNotes == gameReport.generalNotes)
                 assert(deo.disciplinaryActions.isNotEmpty())
                 assert(deo.injuries.isEmpty())
+                assert(deo.substitutions.isEmpty())
             }
 
         }

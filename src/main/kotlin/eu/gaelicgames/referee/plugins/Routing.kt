@@ -42,6 +42,7 @@ fun Application.configureRouting() {
     routing {
         sites()
         publicApiRouting()
+        passkeyAuthRouting()
 
 
 
@@ -49,7 +50,6 @@ fun Application.configureRouting() {
         post<Api.Login> {
             try {
                 val login = call.receive<LoginDEO>()
-                println(login)
                 val user = login.validate()
                 if (user.isSuccess) {
                     val publicKey = JWTUtil.publicKey
@@ -80,16 +80,29 @@ fun Application.configureRouting() {
         }
 
 
-        authenticate("auth-session", "auth-jwt") {
+        authenticate("auth-session") {
+            passkeyManagementRouting()
+        }
+
+        authenticate("auth-session", "auth-jwt", "auth-api-token") {
             refereeApiRouting()
         }
 
-        authenticate("admin-session") {
+        authenticate("admin-session", "auth-api-token") {
             adminApiRouting()
+        }
+
+        authenticate("admin-session") {
+            adminTokenManagementRouting()
+            adminPasskeyManagementRouting()
         }
 
         authenticate("ccc-session") {
             CCCApiRouting()
+        }
+
+        authenticate("admin-session", "ccc-session") {
+            monthlyReportRouting()
         }
 
         post<Api.User.ValidateActivationToken> {

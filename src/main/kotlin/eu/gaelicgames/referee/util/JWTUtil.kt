@@ -50,6 +50,7 @@ object JWTUtil {
         val publicKey = kp.public as RSAPublicKey
         val jwk = RSAKey.Builder(publicKey).build()
 
+        File("data").mkdirs()
         File("data/jwk.json").writeText(jwk.toJSONString())
         val private = Base64.getEncoder().encode(kp.private.encoded)
         File("data/jwt-private.pem").writeText(String(private))

@@ -5,13 +5,14 @@ export const Referee = z.object({
     firstName: z.string(),
     lastName: z.string(),
     mail: z.string(),
+    club: z.string().default(""),
 })
 export type Referee = z.infer<typeof Referee>
 
 
 
 export const UpdateRefereeDAO = Referee.partial({
-    firstName: true, lastName: true, mail: true
+    firstName: true, lastName: true, mail: true, club: true
 })
 export type UpdateRefereeDAO = z.infer<typeof UpdateRefereeDAO>
 
@@ -29,7 +30,8 @@ export const RefereeRole = z.enum([
 
 export type RefereeRole = z.infer<typeof RefereeRole>
 export const RefereeWithRoleDEO = Referee.extend({
-    role: RefereeRole
+    role: RefereeRole,
+    cccRegionId: z.number().nullish()
 })
 export type RefereeWithRoleDEO = z.infer<typeof RefereeWithRoleDEO>
 export const UpdateRefereePasswordDAO = z.object({
@@ -47,7 +49,8 @@ export type UpdateRefereePasswordResponse = z.infer<typeof UpdateRefereePassword
 
 export const SetRefereeRoleDEO = z.object({
     id: z.number(),
-    role: RefereeRole
+    role: RefereeRole,
+    cccRegionId: z.number().nullish()
 })
 export type SetRefereeRoleDEO = z.infer<typeof SetRefereeRoleDEO>
 
@@ -56,6 +59,8 @@ export interface NewUser {
     lastName?: string,
     mail?: string,
     isReferee?: boolean, // if false, the user is a CCC member
+    club?: string,
+    cccRegionId?: number | null,
 }
 
 

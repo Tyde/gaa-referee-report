@@ -4,6 +4,7 @@ import eu.gaelicgames.referee.data.*
 import eu.gaelicgames.referee.util.GGERefereeConfig
 import eu.gaelicgames.referee.util.MailjetClientHandler
 import eu.gaelicgames.referee.util.lockedTransaction
+import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.ResultRow
 import java.io.IOException
 import java.time.LocalDateTime
@@ -15,6 +16,7 @@ fun RefereeDEO.Companion.fromReferee(referee: User): RefereeDEO {
         firstName = referee.firstName,
         lastName = referee.lastName,
         mail = referee.mail,
+        club = referee.club,
     )
 }
 
@@ -23,16 +25,35 @@ fun RefereeDEO.Companion.wrapRow(row: ResultRow): RefereeDEO {
     val firstName = row[Users.firstName]
     val lastName = row[Users.lastName]
     val mail = row[Users.mail]
-    return RefereeDEO(id, firstName, lastName, mail)
+    val club = row[Users.club]
+    return RefereeDEO(id, firstName, lastName, mail, club)
 }
-suspend fun RefereeWithRoleDEO.updateInDatabase():Result<User> {
+
+private val cccRoles = setOf(UserRole.CCC, UserRole.REFEREE_AND_CCC, UserRole.CCC_WAITING_FOR_ACTIVATION)
+
+private fun UserRole.resolveCccRegion(regionId: Long?): Result<EntityID<Long>?> {
+    if (regionId == null) return Result.success(null)
+    if (this !in cccRoles) {
+        return Result.failure(IllegalArgumentException("Only CCC members can be assigned a region"))
+    }
+    val region = Region.findById(regionId)
+        ?: return Result.failure(IllegalArgumentException("Region with id $regionId does not exist"))
+    return Result.success(region.id)
+}
+
+suspend fun RefereeWithRoleDEO.updateInDatabase(updateCccRegion: Boolean = true): Result<User> {
     val thisReferee = this
     return lockedTransaction {
         val referee = User.findById(thisReferee.id)
         if (referee != null) {
+            if (updateCccRegion) {
+                referee.cccRegionId = referee.role.resolveCccRegion(thisReferee.cccRegionId)
+                    .getOrElse { return@lockedTransaction Result.failure(it) }
+            }
             referee.firstName = thisReferee.firstName
             referee.lastName = thisReferee.lastName
             referee.mail = thisReferee.mail
+            referee.club = thisReferee.club
             Result.success(referee)
         } else {
             Result.failure(IllegalArgumentException("Trying to update a referee with invalid id ${thisReferee.id}"))
@@ -52,7 +73,9 @@ fun generateActivationLink(referee: User): String {
     return GGERefereeConfig.serverUrl + "/user/activate/$activationString"
 }
 
-suspend fun NewRefereeDEO.createInDatabase(): Result<User> {
+suspend fun NewRefereeDEO.createInDatabase(
+    sendActivationMail: (String, String, String) -> Unit = MailjetClientHandler::sendActivationMail
+): Result<User> {
     val thisReferee = this
     return lockedTransaction {
         val extractedRole = if (thisReferee.isReferee) {
@@ -60,23 +83,22 @@ suspend fun NewRefereeDEO.createInDatabase(): Result<User> {
         } else {
             UserRole.CCC_WAITING_FOR_ACTIVATION
         }
+        val regionId = extractedRole.resolveCccRegion(thisReferee.cccRegionId)
+            .getOrElse { return@lockedTransaction Result.failure(it) }
         val referee = User.new {
             firstName = thisReferee.firstName
             lastName = thisReferee.lastName
             mail = thisReferee.mail
             password = "".toByteArray()
             role = extractedRole
+            club = thisReferee.club
+            cccRegionId = regionId
         }
 
         val activationLink = generateActivationLink(referee)
-        println(activationLink)
         val name = "${referee.firstName} ${referee.lastName}"
         kotlin.runCatching {
-            MailjetClientHandler.sendActivationMail(
-                name,
-                activationLink,
-                referee.mail,
-            )
+            sendActivationMail(name, activationLink, referee.mail)
         }.onFailure {
             println("Failed to send activation mail to $name")
             it.printStackTrace()
@@ -171,7 +193,9 @@ fun RefereeWithRoleDEO.Companion.fromUser(user: User): RefereeWithRoleDEO {
         firstName = user.firstName,
         lastName = user.lastName,
         mail = user.mail,
-        role = user.role
+        role = user.role,
+        club = user.club,
+        cccRegionId = user.cccRegionId?.value
     )
 }
 
@@ -188,6 +212,9 @@ suspend fun UpdateRefereeDAO.updateInDatabase(): Result<User> {
             }
             if (thisReferee.mail != null) {
                 referee.mail = thisReferee.mail
+            }
+            if (thisReferee.club != null) {
+                referee.club = thisReferee.club
             }
             Result.success(referee)
         } else {
@@ -221,6 +248,11 @@ suspend fun SetRefereeRole.updateInDatabase(): Result<User> {
     return lockedTransaction {
         val referee = User.findById(thisReferee.id)
         if (referee != null) {
+            // Preserve the restriction when switching between CCC and dual membership.
+            if (thisReferee.cccRegionId != null || thisReferee.role !in cccRoles) {
+                referee.cccRegionId = thisReferee.role.resolveCccRegion(thisReferee.cccRegionId)
+                    .getOrElse { return@lockedTransaction Result.failure(it) }
+            }
             referee.role = thisReferee.role
             Result.success(referee)
         } else {
