@@ -4,6 +4,7 @@ import {useAdminStore} from "@/utils/admin_store";
 import {computed, ref} from "vue";
 import {addUserOnServer} from "@/utils/api/admin_api";
 import type {Referee, NewUser} from "@/types/referee_types";
+import CccRegionSelect from "@/components/admin/user/CccRegionSelect.vue";
 
 const store = useAdminStore()
 const props = defineProps<{
@@ -60,6 +61,7 @@ function addNewReferee() {
       :close-on-escape="false"
       :header="refereeMode ? 'Add new Referee' : 'Add new CCC member'"
       :modal="true"
+      @hide="newUser = {}"
   >
     <BlockUI :blocked="isLoading">
       <h5>First Name</h5>
@@ -70,8 +72,12 @@ function addNewReferee() {
       <InputText v-model="newUser.mail"/>
       <h5>Club (optional)</h5>
       <InputText v-model="newUser.club"/>
+      <template v-if="!refereeMode">
+        <h5>CCC region (optional)</h5>
+        <CccRegionSelect v-model="newUser.cccRegionId"/>
+      </template>
 
-      <div class="flex justify-end">
+      <div class="flex justify-end mt-3">
         <Button
             label="Cancel"
             class="p-button-secondary"

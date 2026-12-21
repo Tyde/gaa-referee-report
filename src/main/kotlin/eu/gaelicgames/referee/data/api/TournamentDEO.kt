@@ -438,7 +438,13 @@ suspend fun MergeTournamentDEO.updateInDatabase(): Result<Tournament> {
         } else {
             val mergeFromReports = TournamentReport.find { TournamentReports.tournament eq mergeFrom.id }
             mergeFromReports.forEach {
+                CacheUtil.deleteCachedReport(it.id.value)
                 it.tournament = mergeTo
+            }
+            // A merge can transfer reports across CCC region boundaries.
+            for (id in listOf(mergeFromId, mergeToId)) {
+                CacheUtil.deleteCachedCompleteTournamentReport(id)
+                CacheUtil.deleteCachedPublicTournamentReport(id)
             }
             // Reassign team preselections to the target tournament, dropping any
             // that would duplicate a preselection already present on the target.

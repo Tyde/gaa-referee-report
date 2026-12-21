@@ -17,6 +17,9 @@ import io.ktor.server.resources.post
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.util.pipeline.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 
 fun Route.adminApiRouting() {
 
@@ -133,8 +136,10 @@ fun Route.adminApiRouting() {
     }
 
     post<Api.User.Update> {
-        receiveAndHandleDEO<RefereeWithRoleDEO> { refereeDEO ->
-            refereeDEO.updateInDatabase().map { lockedTransaction { RefereeDEO.fromReferee(it) } }.getOrElse {
+        receiveAndHandleDEO<JsonObject> { body ->
+            // Older clients omit the region. Only an explicit null should remove a restriction.
+            val refereeDEO = Json.decodeFromJsonElement<RefereeWithRoleDEO>(body)
+            refereeDEO.updateInDatabase(updateCccRegion = "cccRegionId" in body).map { RefereeDEO.fromReferee(it) }.getOrElse {
                 ApiError(ApiErrorOptions.INSERTION_FAILED, it.message ?: "Unknown error")
             }
         }

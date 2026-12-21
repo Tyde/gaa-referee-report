@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 
 import {usePublicStore} from "@/utils/public_store";
+import {useDashboardStore} from "@/utils/dashboard_store";
 import {getMonthlyReport, sendMonthlyReport} from "@/utils/api/admin_api";
 import {computed, onMounted, ref, watch} from "vue";
 import {useToast} from "primevue/usetoast";
@@ -14,6 +15,7 @@ const props = withDefaults(defineProps<{
 })
 
 const publicStore = usePublicStore();
+const dashboardStore = useDashboardStore();
 const toast = useToast();
 
 const report = ref<MonthlyReportRegionDEO | null>(null);
@@ -21,6 +23,9 @@ const isLoading = ref(false);
 const isSending = ref(false);
 
 const selectedRegionId = ref<number | null>(null);
+watch(() => dashboardStore.cccRegionId, regionId => {
+  selectedRegionId.value = regionId
+}, {immediate: true})
 
 // Time range presets
 const timePresets = [
@@ -166,6 +171,7 @@ watch([selectedRegionId, selectedPreset, customFromDate, customToDate], () => {
             <Select
                 id="report-region"
                 v-model="selectedRegionId"
+                :disabled="dashboardStore.cccRegionId != null"
                 :options="publicStore.regions"
                 optionLabel="name"
                 optionValue="id"

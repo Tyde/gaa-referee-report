@@ -61,7 +61,7 @@ export async function getAllUsers():Promise<Array<RefereeWithRoleDEO>> {
         .then(data => parseAndHandleDEO(data, z.array(RefereeWithRoleDEO)))
 }
 
-export async function updateUserOnServer(user: Referee) {
+export async function updateUserOnServer(user: RefereeWithRoleDEO) {
     return makePostRequest("/api/user/update", user)
         .then(data => parseAndHandleDEO(data, Referee))
 }

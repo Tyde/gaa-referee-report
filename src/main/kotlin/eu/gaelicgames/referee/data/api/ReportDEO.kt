@@ -107,6 +107,13 @@ suspend fun TournamentReportByIdDEO.getRefereeId(): Long? {
     }
 }
 
+suspend fun TournamentReportByIdDEO.canShare(user: User): Boolean {
+    return lockedTransaction {
+        val report = TournamentReport.findById(this@canShare.id) ?: return@lockedTransaction false
+        user.canViewReport(report.referee.id.value, report.tournament.region.id.value, report.isSubmitted)
+    }
+}
+
 suspend fun UpdateReportAdditionalInformationDEO.getRefereeId(): Long? {
     return lockedTransaction {
         TournamentReport.findById(this@getRefereeId.id)?.referee?.id?.value
@@ -361,10 +368,15 @@ suspend fun TournamentReportDEO.updateInDatabase(): TournamentReport? {
 }
 
 
-suspend fun CompactTournamentReportDEO.Companion.all(): List<CompactTournamentReportDEO> {
+suspend fun CompactTournamentReportDEO.Companion.all(viewer: User? = null): List<CompactTournamentReportDEO> {
     return lockedTransaction {
-
-
+        val regionId = viewer?.cccRegionId?.value
+        val regionFilter = if (regionId != null) {
+            "WHERE T.region = ? OR TournamentReports.referee = ?"
+        } else ""
+        val params = if (regionId != null) {
+            listOf(LongColumnType() to regionId, LongColumnType() to viewer.id.value)
+        } else emptyList()
         exec(
             "SELECT\n" +
                     "    TournamentReports.id,\n" +
@@ -381,8 +393,10 @@ suspend fun CompactTournamentReportDEO.Companion.all(): List<CompactTournamentRe
                     "    (SELECT start_time FROM GameReports GR WHERE GR.report_id = TournamentReports.id ORDER BY GR.start_time DESC LIMIT 1) as \"last_game_start\"\n" +
                     "FROM TournamentReports\n" +
                     "         LEFT JOIN Users U on TournamentReports.referee = U.id\n" +
-                    "\n" +
-                    "GROUP BY TournamentReports.id;"
+                    "         JOIN Tournaments T on TournamentReports.tournament = T.id\n" +
+                    "$regionFilter\n" +
+                    "GROUP BY TournamentReports.id;",
+            args = params
         ) {
             val returnList = mutableListOf<CompactTournamentReportDEO>()
             while (it.next()) {

@@ -79,6 +79,7 @@ object DatabaseHandler {
     }
 
     val tables = listOf(
+        Regions,
         Users,
         Sessions,
         ApiTokens,
@@ -86,7 +87,6 @@ object DatabaseHandler {
         PasskeyChallenges,
         Teams,
         Amalgamations,
-        Regions,
         Tournaments,
         GameCodes,
         TournamentReports,
@@ -208,7 +208,7 @@ object DatabaseHandler {
             //Migration 12 - Passkey (WebAuthn) support
             SchemaUtils.createMissingTablesAndColumns(Users, PasskeyCredentials, PasskeyChallenges)
 
-            //Migration 13 - Add club field to Users
+            // Migrations 13 and 15 - Add club and optional CCC region to Users
             SchemaUtils.createMissingTablesAndColumns(Users)
 
             //Migration 14 - Monthly report recipients table

@@ -4,11 +4,13 @@ import eu.gaelicgames.referee.data.User
 import eu.gaelicgames.referee.data.UserRole
 import eu.gaelicgames.referee.data.Users
 import eu.gaelicgames.referee.data.api.DisciplinaryActionStringDEO
-import eu.gaelicgames.referee.data.api.getRedCardsIssuedOnThisDay
+import eu.gaelicgames.referee.data.api.getRedCardsByRegion
 import eu.gaelicgames.referee.util.MailjetClientHandler
+import eu.gaelicgames.referee.util.MailjetClientHandler.MailReceiverNamePair
 import eu.gaelicgames.referee.util.lockedTransaction
 import kotlinx.coroutines.CoroutineScope
 import org.jetbrains.exposed.sql.or
+import org.slf4j.LoggerFactory
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -20,25 +22,39 @@ class NotifyCCCService(
     scope: CoroutineScope,
     val targetTime: LocalTime = LocalTime.of(20, 0),
 ) : BaseRegularService(scope) {
-
+    private val logger = LoggerFactory.getLogger(NotifyCCCService::class.java)
 
     override suspend fun runCycle() {
-        val cards = DisciplinaryActionStringDEO.getRedCardsIssuedOnThisDay()
+        sendNotifications(LocalDate.now()) { cards, recipients ->
+            MailjetClientHandler.sendRedCardNotification(cards, recipients)
+        }
+    }
 
-        if (cards.isNotEmpty()) {
-            lockedTransaction {
-                val cccMembers = User.find { Users.role eq UserRole.CCC or (Users.role eq UserRole.REFEREE_AND_CCC) }
+    internal suspend fun sendNotifications(
+        day: LocalDate,
+        sendMail: (List<DisciplinaryActionStringDEO>, List<MailReceiverNamePair>) -> Unit
+    ) {
+        val cardsByRegion = DisciplinaryActionStringDEO.getRedCardsByRegion(day)
+        if (cardsByRegion.isEmpty()) return
 
-                val mails = cccMembers.map {
-                    val mail = "${it.firstName} ${it.lastName} <${it.mail}>"
-                    val name = "${it.firstName} ${it.lastName}"
-                    MailjetClientHandler.MailReceiverNamePair(name,mail)
-                }
-                println(mails)
-                MailjetClientHandler.sendRedCardNotification(
-                    cards,
-                    mails
-                )
+        val recipientsByRegion = lockedTransaction {
+            User.find {
+                (Users.role eq UserRole.CCC) or (Users.role eq UserRole.REFEREE_AND_CCC)
+            }.groupBy({ it.cccRegionId?.value }) {
+                MailReceiverNamePair("${it.firstName} ${it.lastName}", it.mail)
+            }
+        }
+
+        for ((regionId, recipients) in recipientsByRegion) {
+            val cards = if (regionId == null) {
+                cardsByRegion.values.flatten()
+            } else {
+                cardsByRegion[regionId] ?: continue
+            }
+            try {
+                sendMail(cards, recipients)
+            } catch (e: Exception) {
+                logger.error("Failed to send red card notifications for region ${regionId ?: "all"}", e)
             }
         }
     }

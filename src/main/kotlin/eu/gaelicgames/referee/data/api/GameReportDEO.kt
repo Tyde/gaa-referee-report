@@ -63,12 +63,13 @@ suspend fun GameReportDEO.Companion.wrapRow(row: ResultRow): GameReportDEO {
 }
 
 suspend fun GameReportDEO.getRefereeId(): Long? {
+    val reportId = report ?: return null
+    val gameId = id
     return lockedTransaction {
-        this@getRefereeId.report?.let {
-            TournamentReport.findById(it)?.referee?.id?.value
-        }
+        // Edits return the saved game. Check the stored report before returning any of its data.
+        if (gameId != null && GameReport.findById(gameId)?.report?.id?.value != reportId) return@lockedTransaction null
+        TournamentReport.findById(reportId)?.referee?.id?.value
     }
-
 }
 
 suspend fun GameReportDEO.createInDatabase(): Result<GameReport> {
@@ -426,16 +427,12 @@ suspend fun DisciplinaryActionDEO.Companion.wrapRow(row: ResultRow): Disciplinar
 }
 
 suspend fun DisciplinaryActionDEO.getRefereeId(): Long? {
+    val gameId = game ?: return null
+    val actionId = id
     return lockedTransaction {
-        TournamentReports.leftJoin(GameReports)
-            .selectAll()
-            .where { GameReports.id eq this@getRefereeId.game }
-            .firstOrNull()
-            ?.let {
-                it[TournamentReports.referee].value
-            }
+        if (actionId != null && DisciplinaryAction.findById(actionId)?.game?.id?.value != gameId) return@lockedTransaction null
+        GameReport.findById(gameId)?.report?.referee?.id?.value
     }
-
 }
 
 suspend fun DisciplinaryActionDEO.createInDatabase(): Result<DisciplinaryAction> {
@@ -580,7 +577,9 @@ suspend fun DisciplinaryActionStringDEO.Companion.fromDisciplinaryAction(discipl
     }
 }
 
-suspend fun DisciplinaryActionStringDEO.Companion.getRedCardsIssuedOnThisDay(day: LocalDate = LocalDate.now()): List<DisciplinaryActionStringDEO> {
+suspend fun DisciplinaryActionStringDEO.Companion.getRedCardsByRegion(
+    day: LocalDate
+): Map<Long, List<DisciplinaryActionStringDEO>> {
     return lockedTransaction {
 
         val tA = Teams.alias("tA")
@@ -600,7 +599,7 @@ suspend fun DisciplinaryActionStringDEO.Companion.getRedCardsIssuedOnThisDay(day
                 ) and (
                         Rules.isRed or DisciplinaryActions.redCardIssued
                         )
-            }.map {
+            }.groupBy({ it[Tournaments.region].value }) {
                 val dA = DisciplinaryAction.wrapRow(it)
                 val dATeamId = it[DisciplinaryActions.team]
                 val teamA = Team.wrapRow(it, tA)
@@ -710,16 +709,13 @@ suspend fun InjuryDEO.Companion.wrapRow(row: ResultRow): InjuryDEO {
 
 
 suspend fun InjuryDEO.getRefereeId(): Long? {
+    val gameId = game ?: return null
+    val injuryId = id
     return lockedTransaction {
-        TournamentReports.leftJoin(GameReports)
-            .selectAll()
-            .where { GameReports.id eq this@getRefereeId.game }
-            .firstOrNull()
-            ?.let {
-                it[TournamentReports.referee].value
-            }
+        val owner = GameReport.findById(gameId)?.report?.referee?.id
+        if (injuryId != null && Injury.findById(injuryId)?.game?.report?.referee?.id != owner) return@lockedTransaction null
+        owner?.value
     }
-
 }
 
 suspend fun InjuryDEO.createInDatabase(): Result<Injury> {

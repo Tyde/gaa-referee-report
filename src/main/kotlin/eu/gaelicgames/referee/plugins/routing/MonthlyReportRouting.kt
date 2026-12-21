@@ -26,7 +26,7 @@ fun Route.monthlyReportRouting() {
 
     get<Api.MonthlyReport.Get> { request ->
         val user = call.principal<UserPrincipal>()?.user
-        if (user == null || !user.role.hasCCCorHigher()) {
+        if (user == null || !user.canViewCccRegion(request.regionId)) {
             call.respond(ApiError(ApiErrorOptions.NOT_AUTHORIZED, "You are not authorized to view monthly reports"))
             return@get
         }

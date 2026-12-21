@@ -207,9 +207,11 @@ suspend fun PitchReportDEO.createInDatabase(): Result<Pitch> {
 
 suspend fun PitchReportDEO.getRefereeId(): Long? {
     val reportId = this.report
+    val pitchId = id
     return lockedTransaction {
-        val report = TournamentReport.findById(reportId)
-        report?.referee?.id?.value
+        val owner = TournamentReport.findById(reportId)?.referee?.id
+        if (pitchId != null && Pitch.findById(pitchId)?.report?.referee?.id != owner) return@lockedTransaction null
+        owner?.value
     }
 }
 

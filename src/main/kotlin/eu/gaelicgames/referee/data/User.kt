@@ -25,6 +25,7 @@ object Users : LongIdTable() {
     val role = enumeration("role", UserRole::class)
     val webAuthnUserHandle = varchar("webauthn_user_handle", 64).nullable().uniqueIndex()
     val club = varchar("club", 200).default("")
+    val cccRegionId = optReference("ccc_region_id", Regions)
 }
 
 class User(id: EntityID<Long>) : LongEntity(id) {
@@ -61,6 +62,15 @@ class User(id: EntityID<Long>) : LongEntity(id) {
     var role by Users.role
     var webAuthnUserHandle by Users.webAuthnUserHandle
     var club by Users.club
+    var cccRegionId by Users.cccRegionId
+
+    fun canViewCccRegion(regionId: Long): Boolean {
+        val assigned = cccRegionId?.value
+        return role.hasCCCorHigher() && (role == UserRole.ADMIN || assigned == null || assigned == regionId)
+    }
+
+    fun canViewReport(refereeId: Long, regionId: Long, isSubmitted: Boolean): Boolean =
+        role == UserRole.ADMIN || id.value == refereeId || (isSubmitted && canViewCccRegion(regionId))
 
     fun verifyPassword(password: String): Boolean {
 

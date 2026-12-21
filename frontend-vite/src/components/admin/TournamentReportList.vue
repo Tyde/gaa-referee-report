@@ -9,17 +9,24 @@ import type {DatabaseTournament} from "@/types/tournament_types";
 import {RegionDEO} from "@/types/tournament_types";
 import type {CompactTournamentReportDEO} from "@/types/report_types";
 import ShareReport from "@/components/dashboard/ShareReport.vue";
+import {useDashboardStore} from "@/utils/dashboard_store";
 import {usePublicStore} from "@/utils/public_store";
 import {DateTime} from "luxon";
 import RangedDateTimePicker from "@/components/util/RangedDateTimePicker.vue";
 
 
 const publicStore = usePublicStore()
+const dashboardStore = useDashboardStore()
 const router = useRouter()
 const isLoading = ref(true)
 
 const first = ref(0)
 const rows = ref(10)
+
+const reports = ref<Array<CompactTournamentReportDEO>>([])
+const ownTournamentIds = computed(() => new Set(reports.value
+    .filter(report => report.refereeId === dashboardStore.me.id)
+    .map(report => report.tournament)))
 
 const tournaments = ref<DatabaseTournament[]>([])
 const tournamentsSortedByDate = computed(() => {
@@ -32,11 +39,10 @@ const tournamentsSortedByDate = computed(() => {
 
 const tournamentsFiltered = computed(() => {
   return tournamentsSortedByDate.value.filter(tournament => {
-    if (selectedRegion.value) {
-      return tournament.region == selectedRegion.value?.id
-    } else {
-      return true
+    if (dashboardStore.cccRegionId != null) {
+      return tournament.region === dashboardStore.cccRegionId || ownTournamentIds.value.has(tournament.id)
     }
+    return !selectedRegion.value || tournament.region === selectedRegion.value.id
   }).filter(tournament => {
     const tDate = tournament.date
     const isLaterThanStart = tDate.diff(dateTimeRange.value[0]).milliseconds > 0
@@ -49,7 +55,6 @@ const tournamentsPaginated = computed(() => {
   return tournamentsFiltered.value.slice(first.value, first.value + rows.value)
 })
 
-const reports = ref<Array<CompactTournamentReportDEO>>([])
 const filters = ref({
   global: {value: null, matchMode: FilterMatchMode.CONTAINS},
   refereeName: {
@@ -119,7 +124,12 @@ function shareSingleReport(report: CompactTournamentReportDEO) {
   <div
       v-else>
     <RangedDateTimePicker v-model:date-range="dateRange" class="m-2"/>
-    <div class="flex flex-row justify-center content-center m-2">
+    <p v-if="dashboardStore.cccRegionId != null" class="text-center m-2">
+      Showing reports for
+      <strong>{{ publicStore.regions.find(region => region.id === dashboardStore.cccRegionId)?.name }}</strong>
+      and your own reports in other regions.
+    </p>
+    <div v-else class="flex flex-row justify-center content-center m-2">
       <div>
         <SelectButton
             v-model="selectedRegion"
@@ -144,6 +154,7 @@ function shareSingleReport(report: CompactTournamentReportDEO) {
         </div>
         <div>
           <Button
+              v-if="dashboardStore.cccRegionId == null || tournament.region === dashboardStore.cccRegionId"
               label="Full report"
               icon="pi pi-folder-open"
               class="m-2"
@@ -206,6 +217,7 @@ function shareSingleReport(report: CompactTournamentReportDEO) {
             />
             <!-- share button: -->
             <Button
+                v-if="!dashboardStore.isCCC"
                 label="Share"
                 icon="pi pi-share-alt"
                 class="p-button-raised p-button-text"

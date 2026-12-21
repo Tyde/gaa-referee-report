@@ -4,6 +4,7 @@ import {useAdminStore} from "@/utils/admin_store";
 import {getAllUsers, resetRefereePasswordOnServer, updateUserOnServer} from "@/utils/api/admin_api";
 import {computed, onMounted, ref} from "vue";
 import type {DataTableRowEditSaveEvent} from "primevue/datatable";
+import CccRegionSelect from "@/components/admin/user/CccRegionSelect.vue";
 import NewUserDialog from "@/components/admin/user/NewUserDialog.vue";
 import UserPasskeysDialog from "@/components/admin/user/UserPasskeysDialog.vue";
 import type {RefereeWithRoleDEO} from "@/types/referee_types";
@@ -34,6 +35,8 @@ const props = defineProps<{
 
 const editingUsers = ref<RefereeWithRoleDEO[]>([]);
 const showNewUserDialog = ref(false);
+const refereeToPromote = ref<RefereeWithRoleDEO | null>(null);
+const promotionRegionId = ref<number | null>(null);
 const passkeyDialogVisible = ref(false);
 const passkeyDialogUser = ref<RefereeWithRoleDEO | null>(null);
 
@@ -51,21 +54,25 @@ function updateUserList() {
       .catch(err => store.newError(err))
 }
 
-function editUser(event: DataTableRowEditSaveEvent) {
-
-  const {newData, index} = event
-  updateUserOnServer(newData)
-      .then(() => {
-        users.value[index] = newData
-      })
-      .catch(err => store.newError(err))
-
+function regionLabel(id?: number | null) {
+  if (id == null) return "All regions"
+  return store.publicStore.regions.find(region => region.id === id)?.name ?? `Region ${id}`
 }
 
-function setRefereeRole(user: RefereeWithRoleDEO, role: RefereeRole) {
+function editUser({data, newData}: DataTableRowEditSaveEvent<RefereeWithRoleDEO>) {
+  updateUserOnServer({
+    ...newData,
+    cccRegionId: data.cccRegionId === newData.cccRegionId ? undefined : newData.cccRegionId
+  })
+      .then(updateUserList)
+      .catch(err => store.newError(err))
+}
+
+function setRefereeRole(user: RefereeWithRoleDEO, role: RefereeRole, cccRegionId?: number | null) {
   updateUserRole(SetRefereeRoleDEO.parse({
     id: user.id,
-    role: role
+    role,
+    cccRegionId
   }))
       .then(() => updateUserList())
       .catch(err => store.newError(err))
@@ -84,7 +91,18 @@ function makeAdmin(user: RefereeWithRoleDEO) {
 }
 
 function makeRefereeAndCCC(user: RefereeWithRoleDEO) {
-  setRefereeRole(user, RefereeRole.enum.REFEREE_AND_CCC)
+  if (user.role === RefereeRole.enum.CCC) {
+    setRefereeRole(user, RefereeRole.enum.REFEREE_AND_CCC)
+  } else {
+    promotionRegionId.value = null
+    refereeToPromote.value = user
+  }
+}
+
+function confirmPromotion() {
+  if (!refereeToPromote.value) return
+  setRefereeRole(refereeToPromote.value, RefereeRole.enum.REFEREE_AND_CCC, promotionRegionId.value)
+  refereeToPromote.value = null
 }
 
 function makeCCC(user: RefereeWithRoleDEO) {
@@ -125,9 +143,14 @@ function newSuccessMessage(message: string) {
         class="p-button-success p-2 mr-2"
         @click="showNewUserDialog = true"
     />
+    <p v-if="!refereeMode" class="mt-3 text-sm">
+      The CCC region limits red-card emails and access to other referees’ reports.
+      Choose “All regions” to remove the restriction.
+    </p>
 
     <DataTable
         :value="filteredUsers"
+        data-key="id"
         edit-mode="row"
         v-model:editing-rows="editingUsers"
         @row-edit-save="editUser"
@@ -153,6 +176,14 @@ function newSuccessMessage(message: string) {
           <InputText v-model="slotProps.data[slotProps.field]"/>
         </template>
       </Column>
+      <Column v-if="!refereeMode" field="cccRegionId" header="CCC region" sortable>
+        <template #body="{data}">
+          {{ regionLabel(data.cccRegionId) }}
+        </template>
+        <template #editor="{data}">
+          <CccRegionSelect v-model="data.cccRegionId"/>
+        </template>
+      </Column>
       <Column>
         <template #body="{data}:{data: RefereeWithRoleDEO}">
           <div v-if="data.role === RefereeRole.enum.WAITING_FOR_ACTIVATION"> Did not set password yet. </div>
@@ -160,6 +191,7 @@ function newSuccessMessage(message: string) {
           <div v-else-if="data.role === RefereeRole.enum.INACTIVE">Inactive</div>
           <div v-else-if="data.role === RefereeRole.enum.ADMIN">Admin</div>
           <div v-else-if="data.role === RefereeRole.enum.CCC">CCC</div>
+          <div v-else-if="data.role === RefereeRole.enum.CCC_WAITING_FOR_ACTIVATION">CCC awaiting activation</div>
           <div v-else-if="data.role === RefereeRole.enum.REFEREE_AND_CCC">Referee and CCC</div>
           <Button
               v-if="data.role === RefereeRole.enum.REFEREE"
@@ -226,6 +258,23 @@ function newSuccessMessage(message: string) {
         @newRefereeAdded="() => updateUserList()"
         :referee-mode="refereeMode"
     />
+
+    <Dialog
+        :visible="refereeToPromote !== null"
+        header="Add CCC role"
+        modal
+        @update:visible="refereeToPromote = null"
+    >
+      <p class="mb-3 max-w-sm">
+        Choose which region’s red-card emails and reports
+        {{ refereeToPromote?.firstName }} {{ refereeToPromote?.lastName }} can access.
+      </p>
+      <CccRegionSelect v-model="promotionRegionId"/>
+      <template #footer>
+        <Button label="Cancel" severity="secondary" @click="refereeToPromote = null"/>
+        <Button label="Add CCC role" @click="confirmPromotion"/>
+      </template>
+    </Dialog>
 
     <UserPasskeysDialog
         v-model:visible="passkeyDialogVisible"

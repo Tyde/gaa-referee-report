@@ -35,6 +35,28 @@ internal class GameReportDEOTest {
 
 
     @Test
+    fun `access checks reject report details belonging to another referee`() = runBlocking {
+        val own = TestHelper.setUpReport()
+        val ownGameId = TestHelper.initializeGameReport(own)!!.id.value
+        val other = TestHelper.setUpReport()
+        val (game, _, card) = TestHelper.initializeGameReportAndDisciplinaryAction(other)
+        val injury = TestHelper.initializeInjury(game).second
+        val pitch = PitchReportDEO(name = "Pitch", report = other.tournamentReportID, additionalInformation = "")
+            .createInDatabase().getOrThrow()
+
+        Assertions.assertNull(GameReportDEO(id = game.id.value, report = own.tournamentReportID).getRefereeId())
+        Assertions.assertNull(DisciplinaryActionDEO(id = card.id.value, game = ownGameId).getRefereeId())
+        Assertions.assertNull(InjuryDEO(id = injury.id.value, game = ownGameId).getRefereeId())
+        Assertions.assertNull(PitchReportDEO(pitch.id.value, "Pitch", own.tournamentReportID).getRefereeId())
+
+        val ownerId = transaction { game.report.referee.id.value }
+        Assertions.assertEquals(ownerId, GameReportDEO(id = game.id.value, report = other.tournamentReportID).getRefereeId())
+        Assertions.assertEquals(ownerId, DisciplinaryActionDEO(id = card.id.value, game = game.id.value).getRefereeId())
+        Assertions.assertEquals(ownerId, InjuryDEO(id = injury.id.value, game = game.id.value).getRefereeId())
+        Assertions.assertEquals(ownerId, PitchReportDEO(pitch.id.value, "Pitch", other.tournamentReportID).getRefereeId())
+    }
+
+    @Test
     fun gameReportDEO_create() {
         runBlocking {
             val deo = GameReportDEO(

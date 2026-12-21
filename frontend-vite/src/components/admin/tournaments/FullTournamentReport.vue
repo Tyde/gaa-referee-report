@@ -23,11 +23,14 @@ const props = defineProps<{
 const store = usePublicStore()
 
 const rawTournamentReportDEO = ref<CompleteTournamentReportDEO>()
+const loadError = ref("")
 loadCompleteTournamentReport(parseInt(props.id))
     .then(it => {
       rawTournamentReportDEO.value = it
     })
-    .catch(e => store.newError(e))
+    .catch(error => {
+      loadError.value = typeof error === "string" ? error : "Could not load this report."
+    })
 
 
 const tournament = computed(() => {
@@ -243,7 +246,8 @@ function isTeamAWinner(gr:GameReport) {
 </script>
 
 <template>
-  <div v-if="isLoading" class="flex flex-row justify-center">
+  <Message v-if="loadError" severity="error">{{ loadError }}</Message>
+  <div v-else-if="isLoading" class="flex flex-row justify-center">
    <i class="pi pi-spin pi-spinner" style="font-size: 4rem"></i>
        Loading ...
   </div>

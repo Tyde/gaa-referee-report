@@ -32,6 +32,10 @@ export const useDashboardStore = defineStore('dashboard', () => {
         return false
     })
 
+    const cccRegionId = computed(() =>
+        isCCC.value || isRefereeAndCCC.value ? me.value.cccRegionId ?? null : null
+    )
+
     const isLoading = ref<boolean>(false)
     function newError(message: string) {
         console.log(message)
@@ -101,6 +105,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
         me,
         isCCC,
         isRefereeAndCCC,
+        cccRegionId,
         //newError,
         fetchMyReports,
         findCodeById,

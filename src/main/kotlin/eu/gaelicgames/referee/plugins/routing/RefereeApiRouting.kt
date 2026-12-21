@@ -4,7 +4,6 @@ import eu.gaelicgames.referee.data.*
 import eu.gaelicgames.referee.data.api.*
 import eu.gaelicgames.referee.plugins.AuthorizationException
 import eu.gaelicgames.referee.plugins.receiveAndHandleDEO
-import eu.gaelicgames.referee.plugins.respondResult
 import eu.gaelicgames.referee.resources.Api
 import eu.gaelicgames.referee.util.CacheUtil
 import eu.gaelicgames.referee.util.lockedTransaction
@@ -39,51 +38,28 @@ fun Route.refereeApiRouting() {
         }
     }
 
-    get<Api.Reports.Get> { get ->
-        val reportId = get.id
-        if (reportId >= 0) {
-            val report = CacheUtil.getCachedReport(reportId).recoverCatching {
-
-                CompleteReportDEO.fromTournamentReportId(reportId).getOrThrow()
-
-
-            }
-
-            if (report.isSuccess) {
-                val user = call.principal<UserPrincipal>()
-                val report = report.getOrThrow()
-                if (user != null) {
-                    respondResult(
-                        limitAccess(
-                            user,
-                            report,
-                            isUserAllowedPredicate = { userIt, reportIt -> reportIt.referee.id == userIt.user.id.value },
-                            isCCCAllowedPredicate = { _, reportIt -> reportIt.isSubmitted },
-                            customUserDisallowedMessage = "Report can only be accessed by the referee who created it",
-                            customCCCDisallowedMessage = "Report can only be accessed by CCC after submission",
-                        ) { it }
-                    )
-                } else {
-                    call.respond(
-                        ApiError(
-                            ApiErrorOptions.NOT_FOUND,
-                            "User not logged in"
-                        )
-                    )
-                }
-            } else {
-                call.respond(
-                    ApiError(
-                        ApiErrorOptions.NOT_FOUND,
-                        report.exceptionOrNull()?.message ?: "Unknown error"
-                    )
-                )
-                report.exceptionOrNull()?.printStackTrace()
-            }
-
-        } else {
-            call.respond(ApiError(ApiErrorOptions.NOT_FOUND, "Report id must be positive"))
+    get<Api.Reports.Get> { request ->
+        val user = call.principal<UserPrincipal>()?.user
+        if (user == null) {
+            call.respond(HttpStatusCode.Unauthorized)
+            return@get
         }
+        if (request.id < 0) {
+            call.respond(ApiError(ApiErrorOptions.NOT_FOUND, "Report id must be positive"))
+            return@get
+        }
+
+        val report = CacheUtil.getCachedReport(request.id).recoverCatching {
+            CompleteReportDEO.fromTournamentReportId(request.id).getOrThrow()
+        }.getOrElse {
+            call.respond(ApiError(ApiErrorOptions.NOT_FOUND, it.message ?: "Report not found"))
+            return@get
+        }
+        if (!user.canViewReport(report.referee.id, report.tournament.region, report.isSubmitted)) {
+            call.respond(ApiError(ApiErrorOptions.NOT_AUTHORIZED, "You cannot view this report"))
+            return@get
+        }
+        call.respond(report)
     }
 
     get<Api.Reports.My> {
@@ -252,8 +228,8 @@ fun Route.refereeApiRouting() {
             limitAccess(
                 principal,
                 deo,
-                isUserAllowedPredicate = { user, it -> it.getRefereeId() == user.user.id.value || user.user.role.hasCCCorHigher() },
-                customUserDisallowedMessage = "Share link can only be created by the referee who created the report"
+                isUserAllowedPredicate = { user, it -> it.canShare(user.user) },
+                customUserDisallowedMessage = "You cannot share this report"
             ) { allowedDeo ->
                 allowedDeo.createShareLink().getOrThrow()
             }.getOrThrow()
@@ -513,33 +489,13 @@ private suspend inline fun <reified T : Any, reified R : Any> limitAccess(
     user: UserPrincipal,
     serializableObject: T,
     isUserAllowedPredicate: (UserPrincipal, T) -> Boolean,
-    isCCCAllowedPredicate: (UserPrincipal, T) -> Boolean = { _, _ -> false },
     customUserDisallowedMessage: String = "Data can only be accessed by the referee who created it",
-    customCCCDisallowedMessage: String = "Data can only be accessed by CCC after submission",
     mapIfAllowed: (T) -> R
 ): Result<R> {
-
     val role = user.user.role
-    return if (role == UserRole.ADMIN) {
+    return if (role == UserRole.ADMIN || (role != UserRole.CCC && isUserAllowedPredicate(user, serializableObject))) {
         Result.success(mapIfAllowed(serializableObject))
-    } else if (role == UserRole.CCC) {
-        if (isCCCAllowedPredicate(user, serializableObject)) {
-            Result.success(mapIfAllowed(serializableObject))
-        } else {
-            Result.failure(AuthorizationException(customCCCDisallowedMessage))
-        }
-    } else if (role == UserRole.REFEREE_AND_CCC) {
-        if (isUserAllowedPredicate(user, serializableObject) ||
-            isCCCAllowedPredicate(user, serializableObject)) {
-            Result.success(mapIfAllowed(serializableObject))
-        } else {
-            Result.failure(AuthorizationException(customUserDisallowedMessage))
-        }
     } else {
-        if (isUserAllowedPredicate(user, serializableObject)) {
-            Result.success(mapIfAllowed(serializableObject))
-        } else {
-            Result.failure(AuthorizationException(customUserDisallowedMessage))
-        }
+        Result.failure(AuthorizationException(customUserDisallowedMessage))
     }
 }
